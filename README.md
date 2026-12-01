@@ -18,10 +18,22 @@ unavailable instead of failing the save.
 
 ## Install
 
-1. Open `chrome://extensions` and turn on **Developer mode**.
-2. Click **Load unpacked** and choose the `extension` folder.
-3. Click the extension's icon to open its side panel, click **Choose archive folder**, and allow
+The extension isn't in the Chrome Web Store, so you load it from a copy of this code.
+
+1. Get the code, either way:
+   - On this page, click the green **Code** button, then **Download ZIP**, and unzip it
+     somewhere you'll keep it (Chrome loads the extension from that folder every time it starts,
+     so don't delete it).
+   - Or clone it: `git clone https://github.com/afrojimbo/grok-downloads.git`
+2. In Chrome, open `chrome://extensions` and turn on **Developer mode** (top right).
+3. Click **Load unpacked** and choose the `extension` folder inside the code you downloaded
+   (the folder that contains `manifest.json`, not the top-level folder).
+4. Click the extension's icon (pin it from the puzzle-piece menu if you don't see it) to open its
+   side panel. Click **Choose archive folder**, pick where your saves should go, and allow
    editing.
+
+To update later, replace the folder's contents with a newer download (or `git pull`), then click
+the reload icon on the extension's card in `chrome://extensions`.
 
 ## Use
 
