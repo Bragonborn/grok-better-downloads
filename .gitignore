@@ -1,0 +1,8 @@
+# Saved media and data (can be many GB)
+archive/
+archive-*/
+
+# Real Grok responses captured for local tests (never commit)
+test/fixtures/
+
+node_modules/

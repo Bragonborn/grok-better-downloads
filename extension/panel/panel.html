@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Grok Archiver</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <h1>Grok Archiver</h1>
+
+  <section class="card">
+    <div id="folder-status">Loading…</div>
+    <div class="row">
+      <button id="choose-folder" type="button">Choose archive folder</button>
+      <button id="allow-folder" type="button" hidden>Allow access</button>
+      <a id="open-tab" href="panel.html" target="_blank" hidden>Open setup in a tab</a>
+    </div>
+    <div class="row">
+      <button id="retry-archive" type="button" hidden>Retry failed files in archive</button>
+    </div>
+    <div id="retry-result" class="muted"></div>
+  </section>
+
+  <section id="banner" class="banner" hidden></section>
+
+  <div class="list-header">
+    <h2>Sessions</h2>
+    <button id="clear-completed" type="button" hidden>Clear completed</button>
+  </div>
+  <p id="empty" class="muted">Click <strong>Save session</strong> on any Grok Imagine post to add it here.</p>
+  <ul id="jobs"></ul>
+
+  <script type="module" src="panel.js"></script>
+</body>
+</html>

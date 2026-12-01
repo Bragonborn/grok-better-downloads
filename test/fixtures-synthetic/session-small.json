@@ -1,0 +1,106 @@
+{
+  "responses": [
+    {
+      "responseId": "h1", "sender": "human", "createTime": "2026-08-23T18:27:36.000Z",
+      "message": "He stalks forward (display)",
+      "mediaGenInput": { "imageToVideo": { "prompt": "He stalks forward", "inputAssets": ["11111111-1111-4111-8111-111111111111"],
+        "aspectRatio": "16:9", "duration": 10, "resolutionName": "720p", "modelName": "imagine-video-gen", "mode": "custom", "skipAudio": false } },
+      "fileAttachmentAssetMetadata": [
+        { "assetId": "11111111-1111-4111-8111-111111111111", "mimeType": "image/jpeg", "name": "image.jpg", "sizeBytes": 636013,
+          "createTime": "2026-08-23T18:24:00.380Z", "key": "users/u1/generated/11111111-1111-4111-8111-111111111111/image.jpg",
+          "auxKeys": { "original-image": "users/u1/generated/11111111-1111-4111-8111-111111111111/original_image.jpg" }, "isDeleted": false,
+          "mediaGenInput": { "textToImage": { "prompt": "A cinematic full-body portrait of a Viking warlord", "numOfImages": 4,
+            "aspectRatio": "5:2", "resolutionName": "2mp", "modelName": "imagine-image-gen", "mode": "quality" } } }
+      ]
+    },
+    {
+      "responseId": "a1", "sender": "assistant", "parentResponseId": "h1", "createTime": "2026-08-23T18:28:22.000Z",
+      "message": "I generated a video with the prompt: 'He stalks forward'",
+      "fileAttachmentAssetMetadata": [
+        { "assetId": "22222222-2222-4222-8222-222222222222", "mimeType": "video/mp4", "name": "generated_video.mp4", "sizeBytes": 1000,
+          "createTime": "2026-08-23T18:28:22.000Z", "key": "users/u1/generated/22222222-2222-4222-8222-222222222222/generated_video.mp4",
+          "auxKeys": { "moderated": "false" }, "isDeleted": false,
+          "mediaGenInput": { "imageToVideo": { "prompt": "He stalks forward", "inputAssets": ["11111111-1111-4111-8111-111111111111"],
+            "aspectRatio": "16:9", "duration": 10, "resolutionName": "720p", "modelName": "imagine-video-gen", "mode": "custom" } } }
+      ]
+    },
+    {
+      "responseId": "h2", "sender": "human", "parentResponseId": "a1", "createTime": "2026-08-23T18:29:21.000Z",
+      "message": "Continue from frame",
+      "mediaGenInput": { "imageToVideo": { "prompt": "Continue from frame", "inputAssets": ["11111111-1111-4111-8111-111111111111"],
+        "aspectRatio": "16:9", "duration": 6, "resolutionName": "480p", "modelName": "imagine-video-gen", "mode": "normal" } },
+      "fileAttachmentAssetMetadata": [
+        { "assetId": "11111111-1111-4111-8111-111111111111", "mimeType": "image/jpeg", "name": "image.jpg", "sizeBytes": 636013,
+          "createTime": "2026-08-23T18:24:00.380Z", "key": "users/u1/generated/11111111-1111-4111-8111-111111111111/image.jpg",
+          "auxKeys": {}, "isDeleted": false }
+      ]
+    },
+    {
+      "responseId": "a2", "sender": "ASSISTANT", "parentResponseId": "h2", "createTime": "2026-08-23T18:30:25.000Z",
+      "message": "I generated a video",
+      "fileAttachmentAssetMetadata": [
+        { "assetId": "33333333-3333-4333-8333-333333333333", "mimeType": "video/mp4", "name": "generated_video.mp4", "sizeBytes": 2000,
+          "createTime": "2026-08-23T18:30:25.000Z", "key": "users/u1/generated/33333333-3333-4333-8333-333333333333/generated_video.mp4",
+          "auxKeys": {}, "isDeleted": false }
+      ]
+    },
+    {
+      "responseId": "h3", "sender": "human", "parentResponseId": "a2", "createTime": "2026-08-23T18:31:00.000Z",
+      "message": "Make it night",
+      "mediaGenInput": { "imageToImage": { "prompt": "Make it night", "inputAssets": ["11111111-1111-4111-8111-111111111111"],
+        "numOfImages": 1, "aspectRatio": "16:9", "modelName": "imagine-image-edit" } },
+      "fileAttachmentAssetMetadata": []
+    },
+    {
+      "responseId": "a3", "sender": "assistant", "parentResponseId": "h3", "createTime": "2026-08-23T18:31:30.000Z",
+      "message": "I edited the image",
+      "fileAttachmentAssetMetadata": [
+        { "assetId": "44444444-4444-4444-8444-444444444444", "mimeType": "image/jpeg", "name": "edited-image.jpg", "sizeBytes": 3000,
+          "createTime": "2026-08-23T18:31:30.000Z", "key": "users/u1/44444444-4444-4444-8444-444444444444/content",
+          "auxKeys": {}, "isDeleted": false,
+          "mediaGenInput": { "imageToImage": { "prompt": "Make it night", "inputAssets": ["11111111-1111-4111-8111-111111111111"],
+            "numOfImages": 1, "aspectRatio": "16:9", "modelName": "imagine-image-edit" } } }
+      ]
+    },
+    {
+      "responseId": "h4", "sender": "human", "parentResponseId": "a3", "createTime": "2026-08-23T18:32:00.000Z",
+      "message": "Rejected prompt",
+      "mediaGenInput": { "imageToVideo": { "prompt": "Rejected prompt", "inputAssets": ["44444444-4444-4444-8444-444444444444"] } }
+    },
+    {
+      "responseId": "a4", "sender": "assistant", "parentResponseId": "h4", "createTime": "2026-08-23T18:32:10.000Z",
+      "message": "", "fileAttachmentAssetMetadata": []
+    },
+    {
+      "responseId": "h5", "sender": "human", "parentResponseId": "a4", "createTime": "2026-08-23T18:33:00.000Z",
+      "message": "Walk left",
+      "mediaGenInput": { "imageToVideo": { "prompt": "Walk left", "inputAssets": ["44444444-4444-4444-8444-444444444444"] } }
+    },
+    {
+      "responseId": "h6", "sender": "human", "parentResponseId": "a4", "createTime": "2026-08-23T18:34:00.000Z",
+      "message": "Walk right",
+      "mediaGenInput": { "imageToVideo": { "prompt": "Walk right", "inputAssets": ["44444444-4444-4444-8444-444444444444"] } }
+    },
+    {
+      "responseId": "a6", "sender": "assistant", "parentResponseId": "h6", "createTime": "2026-08-23T18:35:00.000Z",
+      "message": "I generated a video",
+      "fileAttachmentAssetMetadata": [
+        { "assetId": "66666666-6666-4666-8666-666666666666", "mimeType": "video/mp4", "name": "generated_video.mp4", "sizeBytes": 6000,
+          "createTime": "2026-08-23T18:35:00.000Z", "key": "users/u1/generated/66666666-6666-4666-8666-666666666666/generated_video.mp4",
+          "auxKeys": {}, "isDeleted": true,
+          "mediaGenInput": { "imageToVideo": { "prompt": "Walk right", "inputAssets": ["44444444-4444-4444-8444-444444444444"] } } }
+      ]
+    },
+    {
+      "responseId": "a5", "sender": "assistant", "parentResponseId": "h5", "createTime": "2026-08-23T18:36:00.000Z",
+      "message": "I generated a video",
+      "fileAttachmentAssetMetadata": [
+        { "assetId": "55555555-5555-4555-8555-555555555555", "mimeType": "video/mp4", "name": "generated_video.mp4", "sizeBytes": 5000,
+          "createTime": "2026-08-23T18:36:00.000Z", "key": "users/u1/generated/55555555-5555-4555-8555-555555555555/generated_video.mp4",
+          "auxKeys": {}, "isDeleted": false,
+          "mediaGenInput": { "imageToVideo": { "prompt": "Walk left", "inputAssets": ["44444444-4444-4444-8444-444444444444"] } } }
+      ]
+    }
+  ],
+  "inflightResponses": []
+}

@@ -1,0 +1,25 @@
+:root {
+  --bg: #ffffff; --fg: #111827; --muted: #6b7280; --card: #f3f4f6; --border: #e5e7eb;
+  --idle: #1d9bf0; --busy: #6b7280; --ok: #16a34a; --warn: #d97706; --error: #dc2626;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111318; --fg: #e5e7eb; --muted: #9ca3af; --card: #1f2229; --border: #2d313a; }
+}
+body { margin: 0; padding: 12px; background: var(--bg); color: var(--fg); font: 13px/1.4 system-ui, sans-serif; }
+h1 { font-size: 16px; margin: 0 0 12px; }
+h2 { font-size: 13px; margin: 16px 0 8px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.list-header { display: flex; align-items: center; justify-content: space-between; margin: 16px 0 8px; }
+.list-header h2 { margin: 0; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+.row { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+.muted { color: var(--muted); }
+.banner { margin-top: 12px; padding: 10px; border-radius: 8px; background: color-mix(in srgb, var(--error) 15%, transparent); border: 1px solid var(--error); }
+button { font: inherit; padding: 5px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); cursor: pointer; }
+ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.job { background: var(--card); border: 1px solid var(--border); border-left: 4px solid var(--busy); border-radius: 8px; padding: 8px 10px; }
+.job .name { font-weight: 600; overflow-wrap: anywhere; }
+.job progress { width: 100%; margin-top: 6px; }
+.job .message { color: var(--muted); margin-top: 4px; }
+.job .actions { display: flex; gap: 6px; margin-top: 6px; }
+.tone-idle { border-left-color: var(--idle); } .tone-busy { border-left-color: var(--busy); }
+.tone-ok { border-left-color: var(--ok); } .tone-warn { border-left-color: var(--warn); } .tone-error { border-left-color: var(--error); }

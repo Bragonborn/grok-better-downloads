@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "Grok Imagine Archiver",
+  "version": "0.1.0",
+  "description": "Save whole Grok Imagine sessions (images, videos, prompts) to a local folder.",
+  "permissions": ["storage", "unlimitedStorage", "sidePanel"],
+  "host_permissions": ["https://grok.com/*", "https://assets.grok.com/*"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "side_panel": { "default_path": "panel/panel.html" },
+  "action": { "default_title": "Grok Archiver" },
+  "commands": {
+    "save-session": {
+      "suggested_key": { "default": "Alt+S" },
+      "description": "Save the Grok session in the current tab"
+    }
+  },
+  "content_scripts": [
+    { "matches": ["https://grok.com/*"], "js": ["content/loader.js"], "run_at": "document_idle" }
+  ],
+  "web_accessible_resources": [
+    { "resources": ["content/*.js", "lib/*.js"], "matches": ["https://grok.com/*"] }
+  ]
+}
