@@ -57,7 +57,7 @@ test('saves every available file plus session.json, grok-response.json and index
   assert.ok(!f.calls.includes(urlOf('66666666')), 'deleted asset must not be fetched');
 
   const session = JSON.parse(dir.text('session.json'));
-  assert.equal(session.schemaVersion, 2);
+  assert.equal(session.schemaVersion, 3);
   assert.equal(session.conversationId, CID);
   assert.deepEqual(session.items.map((i) => [i.seq, i.status]), [[1, 'saved'], [2, 'saved'], [3, 'saved'], [4, 'saved'], [5, 'unavailable'], [6, 'saved']]);
   assert.equal(session.failedGenerations.length, 1);

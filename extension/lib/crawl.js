@@ -4,6 +4,7 @@ import { fetchConversationPage, fetchSession, NotLoggedInError, GrokHttpError } 
 import { parseSession, GrokFormatError } from './parse.js';
 import { listJobs, enqueueJob, removeJob, ACTIVE_STATUSES } from './jobs.js';
 import { sessionSuffix } from './naming.js';
+import { SCHEMA_VERSION } from './format.js';
 import { readText } from './archive-fs.js';
 import { NoGrokTabError } from './tab-fetch.js';
 
@@ -62,7 +63,8 @@ export async function resumeCrawl(storage, now = Date.now()) {
 // True when the archived copy is complete and Grok has not changed the session since it was read.
 export function isSessionCurrent(session, conv) {
   if (!session || session.conversationId !== conv.conversationId) return false;
-  if ((session.schemaVersion || 0) < 2 || !Array.isArray(session.items)) return false; // v1 never looked for upscales
+  if ((session.schemaVersion || 0) < SCHEMA_VERSION || !Array.isArray(session.items)) return false; // older copies lack fields
+  if (conv.modifyTime && !session.modifyTime) return false; // saved from a post page: title and dates not recorded yet
   if (session.items.some((i) => i.status !== 'saved' && i.status !== 'unavailable')) return false;
   const fetched = Date.parse(session.sourceFetchedAt || '');
   if (!Number.isFinite(fetched)) return false;
@@ -163,6 +165,7 @@ export async function crawlTick({ storage, fetchImpl, isArchived, now = () => Da
     await enqueueJob(storage, {
       conversationId: parsed.conversationId, rawText, sourceUrl: linkFor(parsed),
       fetchedAt: new Date(now()).toISOString(), source: 'crawl',
+      info: { title: conv.title || '', starred: conv.starred ?? null, createTime: conv.createTime || '', modifyTime: conv.modifyTime || '' },
     }, now());
     await save({ buffer: c.buffer.slice(1), queued: c.queued + 1, unreadableRun: 0, failures: 0, backoffs: 0, message: '' });
     return gap();

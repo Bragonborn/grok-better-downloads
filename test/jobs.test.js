@@ -13,7 +13,7 @@ test('enqueueJob creates a queued job and stores its data separately', async () 
   assert.equal(created, true);
   assert.deepEqual(job, { conversationId: 'c1', status: 'queued', done: 0, total: 0, errors: 0, message: '', folderName: '', source: '', updatedAt: 100 });
   assert.deepEqual(await getJob(s, 'c1'), job);
-  assert.deepEqual(await getJobData(s, 'c1'), { rawText: '{"raw":1}', sourceUrl: 'https://grok.com/imagine/post/x', fetchedAt: null });
+  assert.deepEqual(await getJobData(s, 'c1'), { rawText: '{"raw":1}', sourceUrl: 'https://grok.com/imagine/post/x', fetchedAt: null, info: null });
   assert.equal(jobKey('c1'), 'job:c1');
   assert.equal(isJobKey('job:c1'), true);
   assert.equal(isJobKey('jobdata:c1'), false);

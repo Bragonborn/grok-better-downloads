@@ -163,7 +163,7 @@ async function workerLoop() {
       }
       const job = await nextRunnableJob(storage);
       if (!job) { await nap(5000); continue; }
-      const result = await processJob(job.conversationId, { storage, root });
+      const result = await processJob(job.conversationId, { storage, root, saverVersion: chrome.runtime.getManifest().version });
       if (result && result.fatal) {
         queueStopped = result.message;
         showBanner(`Queue stopped: ${result.message}. Fix the problem, then click Retry on that session.`);

@@ -1,5 +1,6 @@
 // Save one queued session end to end (spec §5.1). Runs in the side panel page.
 import { parseSession } from './parse.js';
+import { SCHEMA_VERSION, TOOL, SAVER_NAME } from './format.js';
 import { assignSequence, folderNameFor, sessionSuffix } from './naming.js';
 import { indexRowsFor, mergeIndex } from './csv.js';
 import { getJob, getJobData, updateJob } from './jobs.js';
@@ -12,7 +13,7 @@ export const PAUSE_MAX_MS = 600000;
 
 const NEEDS_PERMISSION = { status: 'waiting-permission', message: 'Allow access to the archive folder' };
 
-export async function processJob(conversationId, { storage, root, fetchImpl = fetch, sleep, now = () => Date.now() }) {
+export async function processJob(conversationId, { storage, root, fetchImpl = fetch, sleep, now = () => Date.now(), saverVersion = '' }) {
   const job = await getJob(storage, conversationId);
   const data = await getJobData(storage, conversationId);
   if (!job || !data) return null;
@@ -38,9 +39,19 @@ export async function processJob(conversationId, { storage, root, fetchImpl = fe
       previous = null;
     }
 
+    // Known only from Grok's session list ("Save all sessions"); kept from the last save otherwise.
+    const listed = (key, fallback) => (data.info && data.info[key] != null ? data.info[key] : previous && previous[key] != null ? previous[key] : fallback);
+
+    // Field by field description: docs/archive-format.md
     const record = {
-      schemaVersion: 2, // 2: upscaled video versions are items too; sourceFetchedAt added
-      conversationId: parsed.conversationId,
+      schemaVersion: SCHEMA_VERSION,
+      tool: TOOL,
+      sessionId: parsed.conversationId,
+      conversationId: parsed.conversationId, // Grok's name for sessionId; this extension reads it
+      title: listed('title', ''),
+      starred: listed('starred', null),
+      createTime: listed('createTime', ''),
+      modifyTime: listed('modifyTime', ''),
       folderName: dir.name,
       startTime: parsed.startTime,
       endTime: parsed.endTime,
@@ -48,6 +59,7 @@ export async function processJob(conversationId, { storage, root, fetchImpl = fe
       // When this data was read from Grok. "Save all sessions" skips a session Grok has not changed since.
       sourceFetchedAt: data.fetchedAt || (previous && previous.sourceFetchedAt) || null,
       sourceUrl: parsed.sourceUrl,
+      savedWith: { name: SAVER_NAME, version: saverVersion },
       items: assignSequence(parsed.items, previous && previous.items),
       failedGenerations: parsed.failedGenerations,
     };

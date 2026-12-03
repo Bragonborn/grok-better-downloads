@@ -29,7 +29,9 @@ function fakeGrok(count, { perPage = 3, modifyTime = '2026-11-01T00:00:00.000Z' 
       const start = Number(url.searchParams.get('pageToken') || 0);
       const next = start + perPage;
       return json({
-        conversations: ids.slice(start, next).map((conversationId) => ({ conversationId, modifyTime: grok.modify.get(conversationId) || modifyTime })),
+        conversations: ids.slice(start, next).map((conversationId) => ({
+          conversationId, modifyTime: grok.modify.get(conversationId) || modifyTime, createTime: '2026-10-01T00:00:00.000Z', title: `Title of ${conversationId.slice(-2)}`, starred: conversationId === cid(2),
+        })),
         nextPageToken: next < ids.length ? String(next) : '',
       });
     }
@@ -329,14 +331,26 @@ test('a session saved by hand is left in the list; one already queued is not rea
 
 test('isSessionCurrent needs a complete, upscale-aware copy that is newer than Grok\'s last change', () => {
   const conv = { conversationId: 'c1', modifyTime: '2026-11-17T03:24:11.243Z' };
-  const ok = { conversationId: 'c1', schemaVersion: 2, sourceFetchedAt: '2026-12-01T00:00:00.000Z', items: [{ status: 'saved' }, { status: 'unavailable' }] };
+  const ok = { conversationId: 'c1', schemaVersion: 3, modifyTime: '2026-11-17T03:24:11.243Z', sourceFetchedAt: '2026-12-01T00:00:00.000Z', items: [{ status: 'saved' }, { status: 'unavailable' }] };
   assert.equal(isSessionCurrent(ok, conv), true);
   assert.equal(isSessionCurrent(ok, { ...conv, modifyTime: '' }), true);
   assert.equal(isSessionCurrent(null, conv), false);
   assert.equal(isSessionCurrent({ ...ok, conversationId: 'other' }, conv), false);
-  assert.equal(isSessionCurrent({ ...ok, schemaVersion: 1 }, conv), false);
+  assert.equal(isSessionCurrent({ ...ok, schemaVersion: 2 }, conv), false, 'older copies are re-read once to fill in the new fields');
+  assert.equal(isSessionCurrent({ ...ok, modifyTime: '' }, conv), false, 'saved from a post page: title and dates still unknown');
   assert.equal(isSessionCurrent({ ...ok, sourceFetchedAt: null }, conv), false);
   assert.equal(isSessionCurrent({ ...ok, sourceFetchedAt: '2026-11-17T03:24:11.000Z' }, conv), false);
   assert.equal(isSessionCurrent({ ...ok, items: [{ status: 'saved' }, { status: 'failed' }] }, conv), false);
   assert.equal(isSessionCurrent({ ...ok, items: [{ status: 'pending' }] }, conv), false);
+});
+
+test('the session title, star and dates from Grok\'s list are saved with the session', async () => {
+  const ctx = setup(2);
+  await startCrawl(ctx.storage, {}, ctx.clock);
+  await ctx.runToEnd();
+  const sessions = [...ctx.root.dirs.values()].map((d) => JSON.parse(d.text('session.json'))).sort((a, b) => a.sessionId.localeCompare(b.sessionId));
+  assert.deepEqual(sessions.map((s) => [s.title, s.starred, s.createTime, s.modifyTime]), [
+    ['Title of 01', false, '2026-10-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z'],
+    ['Title of 02', true, '2026-10-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z'],
+  ]);
 });

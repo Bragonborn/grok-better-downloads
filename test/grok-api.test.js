@@ -75,14 +75,17 @@ test('other HTTP errors carry the status', async () => {
     (e) => e instanceof GrokHttpError && e.status === 500);
 });
 
-test('fetchConversationPage asks for the first page without a token and returns ids, change times and the next token', async () => {
+test('fetchConversationPage asks for the first page without a token and returns each session\'s id, title, star and dates', async () => {
   const first = 'https://grok.com/rest/app-chat/conversations?pageSize=40&kind=CONVERSATION_KIND_IMAGINE';
   const f = fakeFetch({ [first]: { body: {
-    conversations: [{ conversationId: NEW_ID, modifyTime: '2026-11-17T03:24:11.243Z', title: 't' }, { conversationId: OLD_ID, createTime: '2026-01-01T00:00:00Z' }, { title: 'no id' }],
+    conversations: [{ conversationId: NEW_ID, modifyTime: '2026-11-17T03:24:11.243Z', createTime: '2026-11-11T05:01:51.534Z', title: 't', starred: true }, { conversationId: OLD_ID, createTime: '2026-01-01T00:00:00Z' }, { title: 'no id' }],
     nextPageToken: 'tok2',
   } } });
   assert.deepEqual(await fetchConversationPage(null, f), {
-    conversations: [{ conversationId: NEW_ID, modifyTime: '2026-11-17T03:24:11.243Z' }, { conversationId: OLD_ID, modifyTime: '2026-01-01T00:00:00Z' }],
+    conversations: [
+      { conversationId: NEW_ID, modifyTime: '2026-11-17T03:24:11.243Z', createTime: '2026-11-11T05:01:51.534Z', title: 't', starred: true },
+      { conversationId: OLD_ID, modifyTime: '2026-01-01T00:00:00Z', createTime: '2026-01-01T00:00:00Z', title: '', starred: false },
+    ],
     nextPageToken: 'tok2',
   });
   assert.equal(f.calls[0].opts.credentials, 'include');

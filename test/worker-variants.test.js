@@ -53,7 +53,7 @@ test('saves the original and every upscaled version of a video', async () => {
   assert.deepEqual(mediaFiles(ctx), { '0001_video_77777777.mp4': 100, '0001_video_77777777_1080_hd.mp4': 700, '0001_video_77777777_hd.mp4': 250 });
 
   const session = JSON.parse(folder(ctx).text('session.json'));
-  assert.equal(session.schemaVersion, 2);
+  assert.equal(session.schemaVersion, 3);
   assert.equal(session.sourceFetchedAt, '2026-12-03T10:00:00.000Z');
   assert.deepEqual(session.items.map((i) => [i.variant, i.status, i.sizeBytes]), [['', 'saved', 100], ['1080_hd', 'saved', 700], ['hd', 'saved', 250]]);
 

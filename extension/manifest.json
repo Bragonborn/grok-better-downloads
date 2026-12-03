@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Grok Imagine Archiver",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Save Grok Imagine sessions, or your whole gallery, to a local folder: images, videos, upscaled versions, prompts.",
   "permissions": ["storage", "unlimitedStorage", "sidePanel"],
   "host_permissions": ["https://grok.com/*", "https://assets.grok.com/*"],

@@ -151,3 +151,45 @@ test('upscales of a deleted video are unavailable too', () => {
   const s = parseSession(upscaledPayload({ isDeleted: true }), CID, '');
   assert.deepEqual(s.items.map((i) => i.available), [false, false, false]);
 });
+
+// Fields as Grok really sends them for a generated video (ids and texts replaced).
+const richMeta = {
+  name: 'generated_video.mp4', summary: 'A short summary', width: 720, height: 1280, rRated: false, thumbhash: 'UwgGDAJ992c3dYR7p2gJeYRgZw==',
+  updateTime: '2026-05-23T03:37:25.017Z', lastUseTime: '2026-05-23T03:37:25.017Z', ownerUserId: 'private-user-id',
+  auxKeys: {
+    duration: '10', generation_type: 'image_to_video', image_edit_is_root_user_uploaded: 'true', moderated: 'false',
+    image_references: '["https://assets.grok.com/users/u1/src/content"]', upsampled_prompt: '{"shot":{"motion_level":"medium"}}',
+    hd_video_key: `users/u1/generated/${UP}/generated_video_hd.mp4`,
+  },
+  mediaGenInput: { imageToVideo: { prompt: 'Spin', inputAssets: ['src'], duration: 10, resolutionName: '720p', modelName: 'imagine-video-gen', skipAudio: false, skipUpsampler: false } },
+};
+
+test('keeps the details a browsing tool needs: size, length, model, rewritten prompt, rating', () => {
+  const v = parseSession(upscaledPayload(richMeta), CID, '').items[0];
+  assert.deepEqual(
+    [v.width, v.height, v.durationSeconds, v.model, v.mature, v.seed, v.negativePrompt, v.enhancedPrompt],
+    [720, 1280, 10, 'imagine-video-gen', false, null, '', '{"shot":{"motion_level":"medium"}}'],
+  );
+  assert.deepEqual(v.settings, { duration: 10, resolutionName: '720p', modelName: 'imagine-video-gen', skipAudio: false, skipUpsampler: false });
+  assert.deepEqual(v.toolData, {
+    name: 'generated_video.mp4', summary: 'A short summary', thumbhash: 'UwgGDAJ992c3dYR7p2gJeYRgZw==',
+    updateTime: '2026-05-23T03:37:25.017Z', lastUseTime: '2026-05-23T03:37:25.017Z',
+    moderated: false, rootUserUploaded: true, sourceUrls: ['https://assets.grok.com/users/u1/src/content'],
+  });
+  assert.ok(!JSON.stringify(v).includes('private-user-id'), 'the account id is not copied into session.json');
+});
+
+test('an upscaled version shares the details of its original except the pixel size', () => {
+  const items = parseSession(upscaledPayload(richMeta), CID, '').items;
+  const [base, hd] = [items[0], items.find((i) => i.variant === 'hd')];
+  assert.deepEqual([hd.variant, hd.width, hd.height, hd.durationSeconds, hd.model], ['hd', null, null, 10, 'imagine-video-gen']);
+  assert.deepEqual(hd.toolData, base.toolData);
+});
+
+test('details Grok did not record are null or empty, never missing', () => {
+  const img = item(parsed(), IMG2);
+  for (const k of ['width', 'height', 'durationSeconds', 'seed', 'mature']) assert.equal(img[k], null, k);
+  for (const k of ['enhancedPrompt', 'negativePrompt']) assert.equal(img[k], '', k);
+  assert.equal(typeof img.model, 'string');
+  assert.equal(typeof img.toolData, 'object');
+});

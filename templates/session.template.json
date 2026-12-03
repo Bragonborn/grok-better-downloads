@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 3,
+  "tool": "example-tool",
+  "sessionId": "the tool's own id for this session, project, job or chat",
+  "title": "",
+  "starred": null,
+  "createTime": "2026-01-31T12:00:00.000Z",
+  "modifyTime": "2026-01-31T12:30:00.000Z",
+  "folderName": "2026-01-31_first-words-of-the-prompt_1a2b3c4d",
+  "startTime": "2026-01-31T12:00:00.000Z",
+  "endTime": "2026-01-31T12:30:00.000Z",
+  "lastSavedAt": "2026-02-01T09:00:00.000Z",
+  "sourceFetchedAt": "2026-02-01T08:59:58.000Z",
+  "sourceUrl": "https://example.com/session/1a2b3c4d",
+  "savedWith": { "name": "example-saver", "version": "1.0.0" },
+  "items": [
+    {
+      "assetId": "the tool's own id for this picture or video",
+      "variant": "",
+      "kind": "video",
+      "generation": "image-to-video",
+      "createTime": "2026-01-31T12:05:00.000Z",
+      "prompt": "the prompt as the user wrote it",
+      "enhancedPrompt": "",
+      "negativePrompt": "",
+      "requestMessage": "",
+      "model": "example-video-model-2",
+      "seed": null,
+      "width": 1280,
+      "height": 720,
+      "durationSeconds": 6,
+      "mature": null,
+      "settings": { "aspectRatio": "16:9" },
+      "sourceAssetIds": ["assetId of the picture this video was made from"],
+      "toolData": {},
+      "mediaUrl": "https://example.com/files/abc.mp4",
+      "mimeType": "video/mp4",
+      "ext": "mp4",
+      "expectedBytes": null,
+      "available": true,
+      "seq": 1,
+      "fileName": "0001_video_abcdef12.mp4",
+      "status": "saved",
+      "sizeBytes": 1234567,
+      "error": null
+    }
+  ],
+  "failedGenerations": [
+    { "createTime": "2026-01-31T12:10:00.000Z", "generation": "image-to-video", "prompt": "a prompt the tool refused or failed" }
+  ]
+}

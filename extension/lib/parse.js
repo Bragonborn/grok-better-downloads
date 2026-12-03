@@ -30,22 +30,59 @@ const EXT_BY_MIME = {
 const VARIANT_AUX_KEY = /^(.+)_video_key$/;
 const VARIANT_TOP_KEYS = { hdKey: 'hd', hd1080Key: '1080_hd' };
 
-const SETTING_KEYS = ['aspectRatio', 'duration', 'resolutionName', 'mode', 'modelName', 'numOfImages'];
+const isScalar = (v) => typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean';
+const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null);
+const ids = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
 
 function describeInput(mediaGenInput) {
   const kindKey = Object.keys(mediaGenInput || {}).find((k) => GENERATION_BY_INPUT[k]);
   if (!kindKey) return null;
   const input = mediaGenInput[kindKey] || {};
+  // Every plain generation setting Grok recorded (aspectRatio, duration, resolutionName, mode, modelName, …).
   const settings = {};
-  for (const k of SETTING_KEYS) {
-    if (input[k] !== undefined && input[k] !== null && input[k] !== '') settings[k] = input[k];
+  for (const [k, v] of Object.entries(input)) {
+    if (k !== 'prompt' && isScalar(v) && v !== '') settings[k] = v;
   }
   return {
     generation: GENERATION_BY_INPUT[kindKey],
     prompt: typeof input.prompt === 'string' ? input.prompt : '',
     settings,
-    sourceAssetIds: Array.isArray(input.inputAssets) ? input.inputAssets.slice() : [],
+    sourceAssetIds: ids(input.inputAssets),
+    mediaReferences: ids(input.mediaReferences),
   };
+}
+
+function parseJsonList(text) {
+  try {
+    return ids(JSON.parse(text));
+  } catch {
+    return [];
+  }
+}
+
+const flag = (...values) => {
+  for (const v of values) {
+    if (v === true || v === 'true') return true;
+    if (v === false || v === 'false') return false;
+  }
+  return null;
+};
+
+// Grok-only details worth keeping for browsing. Everything else stays available in grok-response.json.
+function toolDataOf(meta, aux, info) {
+  const out = {};
+  const put = (k, v) => { if (v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && v.length === 0)) out[k] = v; };
+  put('name', meta.name);
+  put('summary', meta.summary);
+  put('thumbhash', meta.thumbhash || aux.thumbhash); // tiny blurred preview, see evanw/thumbhash
+  put('rootAssetId', meta.rootAssetId);
+  put('updateTime', meta.updateTime);
+  put('lastUseTime', meta.lastUseTime);
+  put('moderated', flag(aux.moderated));
+  put('rootUserUploaded', flag(aux.image_edit_is_root_user_uploaded));
+  put('sourceUrls', parseJsonList(aux.image_references));
+  put('mediaReferences', info ? info.mediaReferences : []);
+  return out;
 }
 
 function kindOf(mimeType) {
@@ -96,7 +133,9 @@ function itemsFromAsset(...args) {
     variant,
     mediaUrl,
     ext: extOf(base.mimeType, mediaUrl),
-    expectedBytes: null, // Grok only records the size of the original
+    expectedBytes: null, // Grok only records the size of the original,
+    width: null, //         and only its dimensions
+    height: null,
   }))];
 }
 
@@ -107,6 +146,8 @@ function itemFromAsset(meta, fallbackInput, requestMessage, fallbackTime, defaul
   const kind = kindOf(meta.mimeType);
   if (!kind) return null;
   const info = describeInput(meta.mediaGenInput) || describeInput(fallbackInput);
+  const aux = meta.auxKeys || {};
+  const settings = info ? info.settings : {};
   const size = Number(meta.sizeBytes);
   return {
     assetId: meta.assetId,
@@ -115,9 +156,19 @@ function itemFromAsset(meta, fallbackInput, requestMessage, fallbackTime, defaul
     generation: info ? info.generation : defaultGeneration,
     createTime: meta.createTime || fallbackTime || '',
     prompt: info ? info.prompt : '',
+    // The rewritten prompt Grok actually generated from (a JSON text), when it made one.
+    enhancedPrompt: typeof aux.upsampled_prompt === 'string' ? aux.upsampled_prompt : '',
+    negativePrompt: '', // Grok has none; part of the shared format
     requestMessage: requestMessage || '',
-    settings: info ? info.settings : {},
+    model: typeof settings.modelName === 'string' ? settings.modelName : '',
+    seed: null, // Grok does not reveal it
+    width: num(meta.width),
+    height: num(meta.height),
+    durationSeconds: kind === 'video' ? num(settings.duration) || num(aux.duration) : null,
+    mature: flag(meta.rRated, aux.r_rated),
+    settings,
     sourceAssetIds: info ? info.sourceAssetIds : [],
+    toolData: toolDataOf(meta, aux, info),
     mediaUrl: ASSET_BASE + meta.key,
     mimeType: meta.mimeType,
     ext: extOf(meta.mimeType, meta.key),

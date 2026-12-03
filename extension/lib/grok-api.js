@@ -84,7 +84,13 @@ export async function fetchConversationPage(pageToken, fetchImpl = fetch, pageSi
   return {
     conversations: json.conversations
       .filter((c) => c && typeof c.conversationId === 'string')
-      .map((c) => ({ conversationId: c.conversationId, modifyTime: c.modifyTime || c.createTime || '' })),
+      .map((c) => ({
+        conversationId: c.conversationId,
+        modifyTime: c.modifyTime || c.createTime || '',
+        createTime: c.createTime || '',
+        title: typeof c.title === 'string' ? c.title : '',
+        starred: c.starred === true,
+      })),
     nextPageToken: typeof json.nextPageToken === 'string' && json.nextPageToken ? json.nextPageToken : null,
   };
 }

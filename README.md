@@ -14,13 +14,19 @@ For each session, one folder named `<date>_<first words of the prompt>_<id>` hol
 - the media files, numbered in order (`0001_image_xxxxxxxx.jpg`, `0002_video_xxxxxxxx.mp4`, …)
 - every upscaled version of a video, next to its original with the same number
   (`0002_video_xxxxxxxx_hd.mp4`, `0002_video_xxxxxxxx_1080_hd.mp4`)
-- `session.json`: prompts, settings, source images and save status for every item
+- `session.json`: for every item the prompt, Grok's rewritten prompt, model, settings, pixel size,
+  video length, source images and save status; for the session its title, star and dates
 - `grok-response.json`: the raw Grok data, so the session can be re-read later
 
 An `index.csv` at the top of the archive folder lists every saved item across all sessions.
 
 Saving the same session again only downloads new items, including upscales made since the last
 save. Videos deleted on Grok are marked unavailable instead of failing the save.
+
+`session.json` follows a format that is not tied to Grok, so that media from other AI tools can be
+archived the same way and browsed together later. It is described in
+[docs/archive-format.md](docs/archive-format.md), with a fill-in copy in
+[templates/session.template.json](templates/session.template.json).
 
 ## Install
 
