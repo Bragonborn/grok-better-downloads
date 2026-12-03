@@ -23,3 +23,8 @@ ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .job .actions { display: flex; gap: 6px; margin-top: 6px; }
 .tone-idle { border-left-color: var(--idle); } .tone-busy { border-left-color: var(--busy); }
 .tone-ok { border-left-color: var(--ok); } .tone-warn { border-left-color: var(--warn); } .tone-error { border-left-color: var(--error); }
+#crawl-card { margin-top: 12px; }
+#crawl-card h2 { margin-top: 0; }
+.crawl-status { border-left-width: 4px; border-left-style: solid; padding-left: 8px; overflow-wrap: anywhere; }
+.check { display: flex; gap: 6px; align-items: flex-start; margin-top: 8px; color: var(--muted); }
+button:disabled { opacity: .5; cursor: default; }

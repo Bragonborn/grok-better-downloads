@@ -39,12 +39,14 @@ export async function processJob(conversationId, { storage, root, fetchImpl = fe
     }
 
     const record = {
-      schemaVersion: 1,
+      schemaVersion: 2, // 2: upscaled video versions are items too; sourceFetchedAt added
       conversationId: parsed.conversationId,
       folderName: dir.name,
       startTime: parsed.startTime,
       endTime: parsed.endTime,
       lastSavedAt: new Date(now()).toISOString(),
+      // When this data was read from Grok. "Save all sessions" skips a session Grok has not changed since.
+      sourceFetchedAt: data.fetchedAt || (previous && previous.sourceFetchedAt) || null,
       sourceUrl: parsed.sourceUrl,
       items: assignSequence(parsed.items, previous && previous.items),
       failedGenerations: parsed.failedGenerations,

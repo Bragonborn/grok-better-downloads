@@ -102,3 +102,52 @@ test('rejects asset metadata without a key', () => {
 test('rejects a session with no media at all', () => {
   assert.throws(() => parseSession({ responses: [] }, CID), /No media found/);
 });
+
+// Shape taken from a real upscaled video (ids replaced).
+const UP = '77777777-7777-4777-8777-777777777777';
+const upscaledPayload = (meta = {}) => ({
+  conversationId: CID,
+  responses: [
+    { responseId: 'h1', sender: 'human', createTime: '2026-04-26T12:30:03.818Z', message: '', fileAttachmentAssetMetadata: [] },
+    { responseId: 'a1', parentResponseId: 'h1', sender: 'assistant', createTime: '2026-04-26T14:22:33.000Z',
+      fileAttachmentAssetMetadata: [{
+        assetId: UP, mimeType: 'video/mp4', name: 'generated_video.mp4', sizeBytes: 3138985, createTime: '2026-04-26T14:22:33.612Z',
+        key: `users/u1/generated/${UP}/generated_video.mp4`, isDeleted: false,
+        auxKeys: {
+          '1080_hd_video_key': `users/u1/generated/${UP}/generated_video_1080_hd.mp4`,
+          hd_video_key: `users/u1/generated/${UP}/generated_video_hd.mp4`,
+          image_references: '["https://assets.grok.com/users/u1/x/content"]',
+          'preview-image': `users/u1/generated/${UP}/preview_image.jpg`,
+        },
+        hdKey: `users/u1/generated/${UP}/generated_video_hd.mp4`,
+        hd1080Key: `users/u1/generated/${UP}/generated_video_1080_hd.mp4`,
+        mediaGenInput: { imageToVideo: { prompt: 'Spin', duration: 10, resolutionName: '480p', modelName: 'imagine-video-gen' } },
+        ...meta,
+      }] },
+  ],
+});
+
+test('an upscaled video yields the original plus one item per upscaled file', () => {
+  const s = parseSession(upscaledPayload(), CID, '');
+  assert.deepEqual(s.items.map((i) => [i.assetId, i.variant, i.mediaUrl.split('/').pop(), i.ext, i.expectedBytes]), [
+    [UP, '', 'generated_video.mp4', 'mp4', 3138985],
+    [UP, '1080_hd', 'generated_video_1080_hd.mp4', 'mp4', null],
+    [UP, 'hd', 'generated_video_hd.mp4', 'mp4', null],
+  ]);
+  assert.ok(s.items.every((i) => i.prompt === 'Spin' && i.kind === 'video' && i.available));
+});
+
+test('upscaled files are found from the top-level keys when auxKeys lacks them', () => {
+  const s = parseSession(upscaledPayload({ auxKeys: {} }), CID, '');
+  assert.deepEqual(s.items.map((i) => i.variant), ['', '1080_hd', 'hd']);
+});
+
+test('a video without upscales, and aux keys that are not files, give a single item', () => {
+  const s = parseSession(upscaledPayload({ auxKeys: { duration: '10', evil_video_key: 'https://example.com/x.mp4', same_video_key: `users/u1/generated/${UP}/generated_video.mp4` }, hdKey: '', hd1080Key: undefined }), CID, '');
+  assert.deepEqual(s.items.map((i) => i.variant), ['']);
+});
+
+test('upscales of a deleted video are unavailable too', () => {
+  const s = parseSession(upscaledPayload({ isDeleted: true }), CID, '');
+  assert.deepEqual(s.items.map((i) => i.available), [false, false, false]);
+});

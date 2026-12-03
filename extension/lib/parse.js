@@ -1,5 +1,7 @@
 // Grok Imagine session JSON -> ParsedSession. The only module that knows Grok's data shape (spec §2).
 
+import { itemKey } from './naming.js';
+
 export class GrokFormatError extends Error {
   constructor(message) {
     super(message);
@@ -22,6 +24,11 @@ const EXT_BY_MIME = {
   'video/mp4': 'mp4',
   'video/webm': 'webm',
 };
+
+// Upscaled copies of a video are extra files on the same asset. Grok lists them in auxKeys as
+// "<name>_video_key" (hd_video_key, 1080_hd_video_key) and repeats the known ones at the top level.
+const VARIANT_AUX_KEY = /^(.+)_video_key$/;
+const VARIANT_TOP_KEYS = { hdKey: 'hd', hd1080Key: '1080_hd' };
 
 const SETTING_KEYS = ['aspectRatio', 'duration', 'resolutionName', 'mode', 'modelName', 'numOfImages'];
 
@@ -55,6 +62,44 @@ function extOf(mimeType, key) {
   return dot > 0 ? last.slice(dot + 1).toLowerCase() : 'bin';
 }
 
+function urlOfKey(key) {
+  if (typeof key !== 'string' || !key) return null;
+  if (key.startsWith(ASSET_BASE)) return key;
+  return /^[a-z][a-z0-9+.-]*:/i.test(key) ? null : ASSET_BASE + key.replace(/^\/+/, '');
+}
+
+// variant name -> media URL, for every extra file of this asset.
+function variantUrls(meta) {
+  const baseUrl = urlOfKey(meta.key);
+  const found = new Map();
+  const add = (variant, key) => {
+    const url = urlOfKey(key);
+    if (!url || url === baseUrl || found.has(variant) || [...found.values()].includes(url)) return;
+    found.set(variant, url);
+  };
+  for (const [name, key] of Object.entries(meta.auxKeys || {})) {
+    const m = name.match(VARIANT_AUX_KEY);
+    if (m) add(m[1].toLowerCase().replace(/[^a-z0-9]+/g, '_'), key);
+  }
+  for (const [name, variant] of Object.entries(VARIANT_TOP_KEYS)) add(variant, meta[name]);
+  return [...found].sort(([a], [b]) => a.localeCompare(b));
+}
+
+// The original file first, then one item per upscaled version.
+function itemsFromAsset(...args) {
+  const base = itemFromAsset(...args);
+  if (!base) return [];
+  const meta = args[0];
+  const variants = base.kind === 'video' ? variantUrls(meta) : [];
+  return [base, ...variants.map(([variant, mediaUrl]) => ({
+    ...base,
+    variant,
+    mediaUrl,
+    ext: extOf(base.mimeType, mediaUrl),
+    expectedBytes: null, // Grok only records the size of the original
+  }))];
+}
+
 function itemFromAsset(meta, fallbackInput, requestMessage, fallbackTime, defaultGeneration) {
   if (!meta || typeof meta.assetId !== 'string' || typeof meta.key !== 'string') {
     throw new GrokFormatError('Asset metadata without assetId or key');
@@ -65,6 +110,7 @@ function itemFromAsset(meta, fallbackInput, requestMessage, fallbackTime, defaul
   const size = Number(meta.sizeBytes);
   return {
     assetId: meta.assetId,
+    variant: '',
     kind,
     generation: info ? info.generation : defaultGeneration,
     createTime: meta.createTime || fallbackTime || '',
@@ -105,8 +151,9 @@ export function parseSession(payload, requestedConversationId, sourceUrl) {
       continue;
     }
     for (const meta of metas) {
-      const item = itemFromAsset(meta, human && human.mediaGenInput, human && human.message, a.createTime, 'unknown');
-      if (item) items.set(item.assetId, item);
+      for (const item of itemsFromAsset(meta, human && human.mediaGenInput, human && human.message, a.createTime, 'unknown')) {
+        items.set(itemKey(item), item);
+      }
     }
   }
 
@@ -114,8 +161,7 @@ export function parseSession(payload, requestedConversationId, sourceUrl) {
   for (const h of responses.filter((r) => r.sender === 'human')) {
     for (const meta of h.fileAttachmentAssetMetadata || []) {
       if (meta && items.has(meta.assetId)) continue;
-      const item = itemFromAsset(meta, null, '', h.createTime, 'uploaded');
-      if (item) items.set(item.assetId, item);
+      for (const item of itemsFromAsset(meta, null, '', h.createTime, 'uploaded')) items.set(itemKey(item), item);
     }
   }
 

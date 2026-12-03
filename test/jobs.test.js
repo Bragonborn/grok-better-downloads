@@ -11,9 +11,9 @@ test('enqueueJob creates a queued job and stores its data separately', async () 
   const s = fakeStorage();
   const { job, created } = await enqueueJob(s, req('c1', '{"raw":1}'), 100);
   assert.equal(created, true);
-  assert.deepEqual(job, { conversationId: 'c1', status: 'queued', done: 0, total: 0, errors: 0, message: '', folderName: '', updatedAt: 100 });
+  assert.deepEqual(job, { conversationId: 'c1', status: 'queued', done: 0, total: 0, errors: 0, message: '', folderName: '', source: '', updatedAt: 100 });
   assert.deepEqual(await getJob(s, 'c1'), job);
-  assert.deepEqual(await getJobData(s, 'c1'), { rawText: '{"raw":1}', sourceUrl: 'https://grok.com/imagine/post/x' });
+  assert.deepEqual(await getJobData(s, 'c1'), { rawText: '{"raw":1}', sourceUrl: 'https://grok.com/imagine/post/x', fetchedAt: null });
   assert.equal(jobKey('c1'), 'job:c1');
   assert.equal(isJobKey('job:c1'), true);
   assert.equal(isJobKey('jobdata:c1'), false);
@@ -106,4 +106,11 @@ test('clearCompleted with nothing to clear removes nothing', async () => {
   await enqueueJob(s, req('wait', 'r'), 100);
   assert.equal(await clearCompleted(s), 0);
   assert.equal(s.data.size, 2);
+});
+
+test('enqueueJob records who queued the job and when the data was read', async () => {
+  const s = fakeStorage();
+  const { job } = await enqueueJob(s, { ...req('c1'), fetchedAt: '2026-12-03T10:00:00.000Z', source: 'crawl' }, 100);
+  assert.equal(job.source, 'crawl');
+  assert.equal((await getJobData(s, 'c1')).fetchedAt, '2026-12-03T10:00:00.000Z');
 });

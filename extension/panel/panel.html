@@ -24,11 +24,24 @@
 
   <section id="banner" class="banner" hidden></section>
 
+  <section class="card" id="crawl-card">
+    <h2>Whole gallery</h2>
+    <div id="crawl-status" class="crawl-status tone-idle">
+      Saves every Imagine session in your account, a few at a time. Keep a grok.com tab and this panel open while it runs.
+    </div>
+    <label class="check"><input id="crawl-recheck" type="checkbox"> Also re-read sessions that are already saved (finds new upscales)</label>
+    <div class="row">
+      <button id="crawl-start" type="button" disabled>Save all sessions</button>
+      <button id="crawl-resume" type="button" hidden>Resume</button>
+      <button id="crawl-stop" type="button" hidden>Stop</button>
+    </div>
+  </section>
+
   <div class="list-header">
     <h2>Sessions</h2>
     <button id="clear-completed" type="button" hidden>Clear completed</button>
   </div>
-  <p id="empty" class="muted">Click <strong>Save session</strong> on any Grok Imagine post to add it here.</p>
+  <p id="empty" class="muted">Click <strong>Save session</strong> on any Grok Imagine post, or <strong>Save all sessions</strong> above. Sessions that are saving or had errors show up here.</p>
   <ul id="jobs"></ul>
 
   <script type="module" src="panel.js"></script>

@@ -9,13 +9,14 @@ export function csvEscape(value) {
   return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
 
-export function formatSettings(settings) {
+export function formatSettings(settings, variant = '') {
   const s = settings || {};
   const parts = [];
   if (s.aspectRatio) parts.push(s.aspectRatio);
   if (s.duration) parts.push(s.duration + 's');
   if (s.resolutionName) parts.push(s.resolutionName);
   if (s.mode) parts.push(s.mode);
+  if (variant) parts.push(variant.replace(/_/g, ' ').toUpperCase() + ' upscale');
   return parts.join(' · ');
 }
 
@@ -24,7 +25,7 @@ export function formatCreated(iso) {
 }
 
 export function indexRowsFor(record) {
-  const fileById = new Map(record.items.map((i) => [i.assetId, i.fileName]));
+  const fileById = new Map(record.items.filter((i) => !i.variant).map((i) => [i.assetId, i.fileName]));
   return record.items.map((i) => [
     record.folderName,
     i.fileName,
@@ -32,7 +33,7 @@ export function indexRowsFor(record) {
     i.generation,
     (i.sourceAssetIds || []).map((id) => fileById.get(id) || id).join('; '),
     i.prompt,
-    formatSettings(i.settings),
+    formatSettings(i.settings, i.variant),
     formatCreated(i.createTime),
     i.status,
     `https://grok.com/imagine/post/${i.assetId}?conversation=${record.conversationId}`,

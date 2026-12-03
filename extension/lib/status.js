@@ -16,3 +16,26 @@ export function describeJob(job) {
     default: return { text: String(status), tone: 'idle', canRetry: false };
   }
 }
+
+// problems: crawl-queued sessions still in the list because some of their files failed.
+export function describeCrawl(crawl, problems = 0) {
+  if (!crawl) return { text: '', tone: 'idle', canStart: true, canStop: false, canResume: false };
+  const { status, pages, queued, saved, skipped, unreadable, exhausted, message } = crawl;
+  const counts = [`${saved} saved`, `${skipped} already up to date`];
+  if (queued - saved - problems > 0) counts.push(`${queued - saved - problems} in progress`);
+  if (problems) counts.push(`${problems} with errors (listed below)`);
+  if (unreadable) counts.push(`${unreadable} unreadable or empty`);
+  const tail = ` · ${counts.join(' · ')}`;
+  const note = message ? ` — ${message}` : '';
+  switch (status) {
+    case 'running':
+      return {
+        text: (exhausted ? 'Whole gallery listed, finishing downloads' : pages ? `Reading the gallery, page ${pages}` : 'Starting…') + tail + note,
+        tone: message ? 'warn' : 'busy', canStart: false, canStop: true, canResume: false,
+      };
+    case 'stopped': return { text: `Stopped at page ${pages}` + tail, tone: 'idle', canStart: true, canStop: false, canResume: true };
+    case 'error': return { text: `Stopped at page ${pages}` + tail + note, tone: 'error', canStart: true, canStop: false, canResume: true };
+    case 'done': return { text: 'Whole gallery checked ✓' + tail, tone: problems ? 'warn' : 'ok', canStart: true, canStop: false, canResume: false };
+    default: return { text: String(status), tone: 'idle', canStart: true, canStop: false, canResume: false };
+  }
+}

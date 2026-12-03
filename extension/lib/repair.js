@@ -15,7 +15,7 @@ export async function sessionsToRetry(root) {
     if (!session.items.some((i) => i.status === 'failed' || i.status === 'pending')) continue;
     const rawText = await readText(dir, 'grok-response.json');
     if (!rawText) continue;
-    found.push({ conversationId: session.conversationId, rawText, sourceUrl: session.sourceUrl || '' });
+    found.push({ conversationId: session.conversationId, rawText, sourceUrl: session.sourceUrl || '', fetchedAt: session.sourceFetchedAt || null });
   }
   return found;
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parsePostUrl, resolveConversationId, fetchSession, NotLoggedInError, GrokHttpError } from '../extension/lib/grok-api.js';
+import { parsePostUrl, resolveConversationId, fetchSession, fetchConversationPage, isGalleryApiUrl, NotLoggedInError, GrokHttpError } from '../extension/lib/grok-api.js';
 import { GrokFormatError } from '../extension/lib/parse.js';
 
 const POST = 'aaaa1111-0000-4000-8000-000000000001';
@@ -73,4 +73,38 @@ test('an HTML page with status 200 (login or Cloudflare challenge) means not log
 test('other HTTP errors carry the status', async () => {
   await assert.rejects(fetchSession(NEW_ID, fakeFetch({ [SESSION_URL]: { status: 500, body: 'oops' } })),
     (e) => e instanceof GrokHttpError && e.status === 500);
+});
+
+test('fetchConversationPage asks for the first page without a token and returns ids, change times and the next token', async () => {
+  const first = 'https://grok.com/rest/app-chat/conversations?pageSize=40&kind=CONVERSATION_KIND_IMAGINE';
+  const f = fakeFetch({ [first]: { body: {
+    conversations: [{ conversationId: NEW_ID, modifyTime: '2026-11-17T03:24:11.243Z', title: 't' }, { conversationId: OLD_ID, createTime: '2026-01-01T00:00:00Z' }, { title: 'no id' }],
+    nextPageToken: 'tok2',
+  } } });
+  assert.deepEqual(await fetchConversationPage(null, f), {
+    conversations: [{ conversationId: NEW_ID, modifyTime: '2026-11-17T03:24:11.243Z' }, { conversationId: OLD_ID, modifyTime: '2026-01-01T00:00:00Z' }],
+    nextPageToken: 'tok2',
+  });
+  assert.equal(f.calls[0].opts.credentials, 'include');
+});
+
+test('fetchConversationPage sends the page token and reports the end of the list', async () => {
+  const url = 'https://grok.com/rest/app-chat/conversations?pageSize=40&pageToken=tok2&kind=CONVERSATION_KIND_IMAGINE';
+  const f = fakeFetch({ [url]: { body: { conversations: [], nextPageToken: '' } } });
+  assert.deepEqual(await fetchConversationPage('tok2', f), { conversations: [], nextPageToken: null });
+});
+
+test('fetchConversationPage rejects an unexpected shape and passes on HTTP errors', async () => {
+  const url = 'https://grok.com/rest/app-chat/conversations?pageSize=40&kind=CONVERSATION_KIND_IMAGINE';
+  await assert.rejects(fetchConversationPage(null, fakeFetch({ [url]: { body: { items: [] } } })), GrokFormatError);
+  await assert.rejects(fetchConversationPage(null, fakeFetch({ [url]: { body: '{}', status: 429 } })), (e) => e instanceof GrokHttpError && e.status === 429);
+});
+
+test('isGalleryApiUrl allows only the session list and session data on grok.com', () => {
+  assert.equal(isGalleryApiUrl('https://grok.com/rest/app-chat/conversations?pageSize=40&kind=CONVERSATION_KIND_IMAGINE'), true);
+  assert.equal(isGalleryApiUrl(SESSION_URL), true);
+  assert.equal(isGalleryApiUrl('https://grok.com/rest/app-chat/conversations/new'), false);
+  assert.equal(isGalleryApiUrl(`https://grok.com/rest/assets/${POST}`), false);
+  assert.equal(isGalleryApiUrl('https://evil.example/rest/app-chat/conversations'), false);
+  assert.equal(isGalleryApiUrl('nope'), false);
 });

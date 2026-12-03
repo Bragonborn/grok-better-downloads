@@ -1,5 +1,5 @@
 // Floating "Save session" button on Grok Imagine post pages.
-import { parsePostUrl, resolveConversationId, fetchSession, NotLoggedInError } from '../lib/grok-api.js';
+import { parsePostUrl, resolveConversationId, fetchSession, isGalleryApiUrl, NotLoggedInError } from '../lib/grok-api.js';
 import { enqueueJob, getJob, updateJob, jobKey } from '../lib/jobs.js';
 import { describeJob } from '../lib/status.js';
 
@@ -63,7 +63,9 @@ async function save(panelOpened) {
       const resolved = await resolveConversationId(target.post);
       const { payload, rawText } = await fetchSession(resolved);
       target.conversationId = (payload && payload.conversationId) || resolved;
-      await enqueueJob(storage, { conversationId: target.conversationId, rawText, sourceUrl: target.href });
+      await enqueueJob(storage, {
+        conversationId: target.conversationId, rawText, sourceUrl: target.href, fetchedAt: new Date().toISOString(),
+      });
     } catch (e) {
       show(e instanceof NotLoggedInError ? 'Log in to Grok first' : `Could not read session: ${e.message}`, 'error');
       return;
@@ -92,6 +94,19 @@ chrome.runtime.onMessage.addListener((msg) => {
   if (!msg || msg.type !== 'save-session') return;
   onUrlChange(); // don't wait for the poll if Grok just navigated
   save(msg.panelOpened);
+});
+
+// "Save all sessions" runs in the side panel but reads Grok through this tab, so the user's login applies.
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (!msg || msg.type !== 'grok-fetch') return false;
+  if (!isGalleryApiUrl(msg.url)) {
+    sendResponse({ error: 'Not a Grok gallery address' });
+    return false;
+  }
+  fetch(msg.url, { credentials: 'include', headers: { Accept: 'application/json' } })
+    .then(async (res) => sendResponse({ status: res.status, text: await res.text() }))
+    .catch((e) => sendResponse({ error: e.message }));
+  return true; // answer comes later
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {

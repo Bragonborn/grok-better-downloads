@@ -16,11 +16,12 @@ export async function getJobData(storage, id) {
   return r[dataKey(id)] || null;
 }
 
-export async function enqueueJob(storage, { conversationId, rawText, sourceUrl }, now = Date.now()) {
+// fetchedAt: ISO time the data was read from Grok. source: 'crawl' for jobs queued by "Save all sessions".
+export async function enqueueJob(storage, { conversationId, rawText, sourceUrl, fetchedAt = null, source = '' }, now = Date.now()) {
   const existing = await getJob(storage, conversationId);
   if (existing && ACTIVE_STATUSES.has(existing.status)) return { job: existing, created: false };
-  const job = { conversationId, status: 'queued', done: 0, total: 0, errors: 0, message: '', folderName: '', updatedAt: now };
-  await storage.set({ [dataKey(conversationId)]: { rawText, sourceUrl }, [jobKey(conversationId)]: job });
+  const job = { conversationId, status: 'queued', done: 0, total: 0, errors: 0, message: '', folderName: '', source, updatedAt: now };
+  await storage.set({ [dataKey(conversationId)]: { rawText, sourceUrl, fetchedAt }, [jobKey(conversationId)]: job });
   return { job, created: true };
 }
 

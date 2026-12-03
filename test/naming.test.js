@@ -76,3 +76,25 @@ test('assignSequence keeps items that disappeared from Grok (their files are sti
   const out = assignSequence([it('aaaaaaaa-2')], previous);
   assert.deepEqual(out.map((i) => [i.assetId, i.seq, i.status]), [['gonegone-1', 1, 'saved'], ['aaaaaaaa-2', 2, 'pending']]);
 });
+
+test('fileNameFor appends the variant name for upscaled versions', () => {
+  assert.equal(fileNameFor(2, 'video', '22222222-2222-4222-8222-222222222222', 'mp4', '1080_hd'), '0002_video_22222222_1080_hd.mp4');
+});
+
+test('assignSequence gives upscaled versions the number of their original', () => {
+  const out = assignSequence([it('aaaaaaaa-1'), it('bbbbbbbb-2'), it('bbbbbbbb-2', { variant: 'hd' }), it('bbbbbbbb-2', { variant: '1080_hd' }), it('cccccccc-3')], null);
+  assert.deepEqual(out.map((i) => i.fileName), [
+    '0001_video_aaaaaaaa.mp4', '0002_video_bbbbbbbb.mp4', '0002_video_bbbbbbbb_1080_hd.mp4', '0002_video_bbbbbbbb_hd.mp4', '0003_video_cccccccc.mp4',
+  ]);
+});
+
+test('assignSequence adds a later upscale next to the already saved original without renumbering', () => {
+  const previous = [
+    { ...it('aaaaaaaa-1'), seq: 1, fileName: '0001_video_aaaaaaaa.mp4', status: 'saved', sizeBytes: 10, error: null },
+    { ...it('cccccccc-3'), seq: 2, fileName: '0002_video_cccccccc.mp4', status: 'saved', sizeBytes: 30, error: null },
+  ];
+  const out = assignSequence([it('aaaaaaaa-1'), it('aaaaaaaa-1', { variant: 'hd' }), it('cccccccc-3')], previous);
+  assert.deepEqual(out.map((i) => [i.seq, i.fileName, i.sizeBytes]), [
+    [1, '0001_video_aaaaaaaa.mp4', 10], [1, '0001_video_aaaaaaaa_hd.mp4', null], [2, '0002_video_cccccccc.mp4', 30],
+  ]);
+});

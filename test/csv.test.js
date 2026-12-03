@@ -90,3 +90,17 @@ test('mergeIndex adds the header to a file that lost it and keeps its rows', () 
   const merged = parseCsv(mergeIndex(serializeCsv([other]).replace(/^﻿/, ''), record.folderName, []));
   assert.deepEqual(merged, [INDEX_COLUMNS, other]);
 });
+
+test('an upscaled version gets its own row, labelled, and never becomes a source file name', () => {
+  const rec = { ...record, items: [
+    record.items[0],
+    { ...record.items[1], sourceAssetIds: [IMG1] },
+    { ...record.items[1], sourceAssetIds: [IMG1], variant: '1080_hd', fileName: '0002_video_22222222_1080_hd.mp4' },
+    { assetId: 'v3', fileName: '0003_video_v3.mp4', kind: 'video', generation: 'image-to-video', sourceAssetIds: [VID1], prompt: '', settings: {}, createTime: '', status: 'saved' },
+  ] };
+  const rows = indexRowsFor(rec);
+  assert.equal(rows[2][1], '0002_video_22222222_1080_hd.mp4');
+  assert.equal(rows[2][6], '16:9 · 10s · 720p · custom · 1080 HD upscale');
+  assert.equal(rows[1][6], '16:9 · 10s · 720p · custom');
+  assert.equal(rows[3][4], '0002_video_22222222.mp4');
+});

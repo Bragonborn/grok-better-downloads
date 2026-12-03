@@ -2,13 +2,16 @@
 import { loadRootHandle, saveRootHandle, permissionState } from '../lib/archive-fs.js';
 import { listJobs, nextRunnableJob, updateJob, removeJob, isJobKey, enqueueJob, clearCompleted } from '../lib/jobs.js';
 import { sessionsToRetry } from '../lib/repair.js';
-import { describeJob } from '../lib/status.js';
+import { describeJob, describeCrawl } from '../lib/status.js';
+import { CRAWL_KEY, getCrawl, startCrawl, stopCrawl, resumeCrawl, crawlTick, makeArchiveLookup } from '../lib/crawl.js';
+import { makeTabFetch } from '../lib/tab-fetch.js';
 import { processJob } from '../lib/worker.js';
 
 const storage = chrome.storage.local;
 const $ = (id) => document.getElementById(id);
 let root = null;
 let queueStopped = null;
+let folderReady = false;
 
 function showBanner(text) {
   $('banner').textContent = text;
@@ -28,7 +31,9 @@ async function refreshFolder() {
   $('choose-folder').textContent = root ? 'Change folder' : 'Choose archive folder';
   $('allow-folder').hidden = !root || state === 'granted';
   $('retry-archive').hidden = state !== 'granted';
-  return state === 'granted';
+  folderReady = state === 'granted';
+  renderCrawl();
+  return folderReady;
 }
 
 $('clear-completed').onclick = async () => {
@@ -61,6 +66,7 @@ $('choose-folder').onclick = async () => {
   try {
     const handle = await window.showDirectoryPicker({ id: 'grok-archive', mode: 'readwrite' });
     await saveRootHandle(handle);
+    archiveLookup = null;
     await refreshFolder();
     await setWaiting('waiting-permission', 'queued', '');
     wake();
@@ -166,9 +172,61 @@ async function workerLoop() {
   });
 }
 
+// ---- Whole gallery ("Save all sessions") ----
+
+const CRAWL_INTRO = $('crawl-status').textContent;
+const tabFetch = makeTabFetch(chrome.tabs);
+let archiveLookup = null; // { runId, isArchived }: the folder list is read once per crawl
+
+async function renderCrawl() {
+  const crawl = await getCrawl(storage);
+  const problems = crawl
+    ? (await listJobs(storage)).filter((j) => j.source === 'crawl' && (j.status === 'saved-with-errors' || j.status === 'failed')).length
+    : 0;
+  const d = describeCrawl(crawl, problems);
+  $('crawl-status').textContent = d.text || CRAWL_INTRO;
+  $('crawl-status').className = 'crawl-status tone-' + d.tone;
+  $('crawl-start').hidden = !d.canStart;
+  $('crawl-start').disabled = !folderReady;
+  $('crawl-start').textContent = d.canResume ? 'Start over' : crawl ? 'Check whole gallery again' : 'Save all sessions';
+  $('crawl-resume').hidden = !d.canResume;
+  $('crawl-stop').hidden = !d.canStop;
+  $('crawl-recheck').disabled = !d.canStart;
+}
+
+$('crawl-start').onclick = async () => {
+  archiveLookup = null;
+  await startCrawl(storage, { recheck: $('crawl-recheck').checked });
+};
+$('crawl-resume').onclick = () => resumeCrawl(storage);
+$('crawl-stop').onclick = () => stopCrawl(storage);
+
+async function crawlLoop() {
+  // Like the worker: one crawl per profile.
+  await navigator.locks.request('grok-archiver-crawl', async () => {
+    for (;;) {
+      let wait = 3000;
+      try {
+        const crawl = await getCrawl(storage);
+        if (crawl && root && folderReady) {
+          if (!archiveLookup || archiveLookup.runId !== crawl.runId) {
+            archiveLookup = { runId: crawl.runId, isArchived: makeArchiveLookup(root) };
+          }
+          wait = await crawlTick({ storage, fetchImpl: tabFetch, isArchived: archiveLookup.isArchived });
+        }
+      } catch (e) {
+        console.error('[Grok Archiver] crawl', e);
+      }
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  });
+}
+
 let renderPending = false;
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== 'local' || !Object.keys(changes).some(isJobKey)) return;
+  if (area !== 'local') return;
+  if (changes[CRAWL_KEY] || Object.keys(changes).some(isJobKey)) renderCrawl();
+  if (!Object.keys(changes).some(isJobKey)) return;
   if (Object.values(changes).some((c) => c.newValue && c.newValue.status === 'queued')) wake();
   if (renderPending) return;
   renderPending = true;
@@ -178,3 +236,4 @@ chrome.storage.onChanged.addListener((changes, area) => {
 refreshFolder();
 render();
 workerLoop();
+crawlLoop();

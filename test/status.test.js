@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { describeJob } from '../extension/lib/status.js';
+import { describeJob, describeCrawl } from '../extension/lib/status.js';
 
 const job = (status, extra = {}) => ({ conversationId: 'c', status, done: 41, total: 263, errors: 0, message: '', ...extra });
 
@@ -21,4 +21,27 @@ test('describeJob covers every status', () => {
 
 test('describeJob tolerates an unknown status', () => {
   assert.deepEqual(describeJob(job('weird')), { text: 'weird', tone: 'idle', canRetry: false });
+});
+
+const crawl = (status, extra = {}) => ({ status, pages: 3, queued: 10, saved: 7, skipped: 40, unreadable: 0, exhausted: false, message: '', ...extra });
+
+test('describeCrawl says what is happening and which buttons apply', () => {
+  assert.deepEqual(describeCrawl(null), { text: '', tone: 'idle', canStart: true, canStop: false, canResume: false });
+  assert.deepEqual(describeCrawl(crawl('running')), {
+    text: 'Reading the gallery, page 3 · 7 saved · 40 already up to date · 3 in progress', tone: 'busy', canStart: false, canStop: true, canResume: false,
+  });
+  assert.equal(describeCrawl(crawl('running', { pages: 0, queued: 0, saved: 0, skipped: 0 })).text, 'Starting… · 0 saved · 0 already up to date');
+  assert.equal(describeCrawl(crawl('running', { exhausted: true }), 1).text,
+    'Whole gallery listed, finishing downloads · 7 saved · 40 already up to date · 2 in progress · 1 with errors (listed below)');
+  const waiting = describeCrawl(crawl('running', { message: 'Open grok.com' }));
+  assert.equal(waiting.tone, 'warn');
+  assert.match(waiting.text, / — Open grok\.com$/);
+  assert.deepEqual(describeCrawl(crawl('stopped', { queued: 7 })), {
+    text: 'Stopped at page 3 · 7 saved · 40 already up to date', tone: 'idle', canStart: true, canStop: false, canResume: true,
+  });
+  const err = describeCrawl(crawl('error', { queued: 7, message: 'boom' }));
+  assert.deepEqual([err.tone, err.canResume, err.text.endsWith(' — boom')], ['error', true, true]);
+  assert.deepEqual(describeCrawl(crawl('done', { queued: 7, unreadable: 2 })), {
+    text: 'Whole gallery checked ✓ · 7 saved · 40 already up to date · 2 unreadable or empty', tone: 'ok', canStart: true, canStop: false, canResume: false,
+  });
 });
