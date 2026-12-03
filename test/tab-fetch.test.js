@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeTabFetch, NoGrokTabError } from '../extension/lib/tab-fetch.js';
+import { makeTabFetch, fetchInPage, NoGrokTabError } from '../extension/lib/tab-fetch.js';
 
 function fakeTabs(tabs, answer) {
   const sent = [];
@@ -79,17 +79,34 @@ function deadTabs(ids, { discarded = [] } = {}) {
 }
 const noWait = { settleMs: 0, wait: async () => {} };
 
-test('a tab left without a working page script gets a fresh one and is asked again, without the user reloading it', async () => {
+test('a tab without a working page script is read directly, without the user reloading it', async () => {
   const tabs = deadTabs([5]);
-  const injected = [];
-  const scripting = { executeScript: async (what) => { injected.push(what); tabs.revive(what.target.tabId); } };
-  const res = await makeTabFetch(tabs, { scripting, ...noWait })('u');
-  assert.equal(await res.text(), 'from 5');
-  assert.deepEqual(injected, [{ target: { tabId: 5 }, files: ['content/loader.js'] }]);
+  const ran = [];
+  const scripting = { executeScript: async (what) => { ran.push(what); return what.func ? [{ result: { status: 200, text: 'direct 5' } }] : []; } };
+  const f = makeTabFetch(tabs, { scripting, ...noWait });
+  const res = await f('u');
+  assert.deepEqual([res.status, res.ok, await res.text()], [200, true, 'direct 5']);
+  assert.deepEqual(ran[0], { target: { tabId: 5 }, func: fetchInPage, args: ['u'] });
+  assert.deepEqual(ran[1], { target: { tabId: 5 }, files: ['content/loader.js'] }, 'also puts the Save button back');
   assert.deepEqual(tabs.created, [], 'no new tab needed');
 
-  await makeTabFetch(tabs, { scripting, ...noWait })('u');
-  assert.equal(injected.length, 1, 'a tab that answers is not injected again');
+  assert.equal(await (await f('u2')).text(), 'direct 5', 'keeps working this way for the whole run');
+  assert.equal(ran.filter((w) => w.files).length, 1, 'the page script is put back once, not on every request');
+});
+
+test('a request that fails inside the tab is reported as that failure', async () => {
+  const scripting = { executeScript: async () => [{ result: { error: 'Failed to fetch' } }] };
+  await assert.rejects(makeTabFetch(deadTabs([5]), { scripting, ...noWait })('u'), (e) => !(e instanceof NoGrokTabError) && /Failed to fetch/.test(e.message));
+});
+
+test('the function sent into the tab returns status and text, or the error, and never throws', async () => {
+  const real = globalThis.fetch;
+  try {
+    globalThis.fetch = async (url, init) => ({ status: 200, text: async () => `${url} ${init.credentials}` });
+    assert.deepEqual(await fetchInPage('/x'), { status: 200, text: '/x include' });
+    globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
+    assert.deepEqual(await fetchInPage('/x'), { error: 'Failed to fetch' });
+  } finally { globalThis.fetch = real; }
 });
 
 test('when no grok.com tab is open it opens one in the background and says so', async () => {
