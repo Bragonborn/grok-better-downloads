@@ -17,25 +17,29 @@ export function describeJob(job) {
   }
 }
 
-// problems: crawl-queued sessions still in the list because some of their files failed.
-export function describeCrawl(crawl, problems = 0) {
+// failed: crawl-queued sessions still in the list because they could not be saved at all.
+export function describeCrawl(crawl, failed = 0) {
   if (!crawl) return { text: '', tone: 'idle', canStart: true, canStop: false, canResume: false };
-  const { status, pages, queued, saved, skipped, unreadable, exhausted, message } = crawl;
+  const { status, pages, queued, saved, withErrors = 0, skipped, unreadable, exhausted, message, indexStale, indexMessage } = crawl;
   const counts = [`${saved} saved`, `${skipped} already up to date`];
-  if (queued - saved - problems > 0) counts.push(`${queued - saved - problems} in progress`);
-  if (problems) counts.push(`${problems} with errors (listed below)`);
-  if (unreadable) counts.push(`${unreadable} unreadable or empty`);
+  const inProgress = queued - saved - withErrors - failed;
+  if (inProgress > 0) counts.push(`${inProgress} in progress`);
+  if (withErrors) counts.push(`${withErrors} with missing files (use "Retry failed files in archive")`);
+  if (failed) counts.push(`${failed} failed (listed below)`);
+  if (unreadable) counts.push(`${unreadable} could not be read`);
   const tail = ` · ${counts.join(' · ')}`;
   const note = message ? ` — ${message}` : '';
+  const index = status !== 'running' && indexStale ? ` — ${indexMessage || 'Updating index.csv…'}` : '';
+  const problems = withErrors + failed + unreadable > 0;
   switch (status) {
     case 'running':
       return {
         text: (exhausted ? 'Whole gallery listed, finishing downloads' : pages ? `Reading the gallery, page ${pages}` : 'Starting…') + tail + note,
         tone: message ? 'warn' : 'busy', canStart: false, canStop: true, canResume: false,
       };
-    case 'stopped': return { text: `Stopped at page ${pages}` + tail, tone: 'idle', canStart: true, canStop: false, canResume: true };
-    case 'error': return { text: `Stopped at page ${pages}` + tail + note, tone: 'error', canStart: true, canStop: false, canResume: true };
-    case 'done': return { text: 'Whole gallery checked ✓' + tail, tone: problems ? 'warn' : 'ok', canStart: true, canStop: false, canResume: false };
+    case 'stopped': return { text: `Stopped at page ${pages}` + tail + index, tone: 'idle', canStart: true, canStop: false, canResume: true };
+    case 'error': return { text: `Stopped at page ${pages}` + tail + note + index, tone: 'error', canStart: true, canStop: false, canResume: true };
+    case 'done': return { text: 'Whole gallery checked ✓' + tail + index, tone: problems || index ? 'warn' : 'ok', canStart: true, canStop: false, canResume: false };
     default: return { text: String(status), tone: 'idle', canStart: true, canStop: false, canResume: false };
   }
 }

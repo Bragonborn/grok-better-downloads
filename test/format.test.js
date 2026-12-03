@@ -9,8 +9,8 @@ import { processJob } from '../extension/lib/worker.js';
 import { SCHEMA_VERSION, TOOL } from '../extension/lib/format.js';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
-const template = JSON.parse(read('../templates/session.template.json'));
-const doc = read('../docs/archive-format.md');
+const template = JSON.parse(read('../format/session.template.json'));
+const doc = read('../format/README.md');
 const CID = '019f0000-0000-7000-8000-00000000abcd';
 
 async function savedSession() {
@@ -44,7 +44,7 @@ test('the template is at the current version and every field is explained in the
   assert.equal(template.schemaVersion, SCHEMA_VERSION);
   assert.match(doc, new RegExp(`Currently \`${SCHEMA_VERSION}\``));
   for (const key of [...Object.keys(template), ...Object.keys(template.items[0])]) {
-    assert.ok(doc.includes('`' + key + '`'), `docs/archive-format.md does not mention ${key}`);
+    assert.ok(doc.includes('`' + key + '`'), `format/README.md does not mention ${key}`);
   }
 });
 
@@ -62,4 +62,9 @@ test('saving from a post page keeps the title and dates an earlier gallery run r
   await run({ title: 'Viking', starred: false, createTime: 'c', modifyTime: 'm' });
   const third = await run(null);
   assert.deepEqual([third.title, third.starred, third.createTime, third.modifyTime], ['Viking', false, 'c', 'm']);
+});
+
+test('the format folder stands on its own: it links to nothing outside itself', () => {
+  assert.doesNotMatch(doc, /\]\(\.\.\//, 'a relative link out of format/');
+  assert.doesNotMatch(doc, /extension\/|grok-response\.json/);
 });

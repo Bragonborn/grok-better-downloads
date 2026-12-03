@@ -26,8 +26,9 @@ const EXT_BY_MIME = {
 };
 
 // Upscaled copies of a video are extra files on the same asset. Grok lists them in auxKeys as
-// "<name>_video_key" (hd_video_key, 1080_hd_video_key) and repeats the known ones at the top level.
-const VARIANT_AUX_KEY = /^(.+)_video_key$/;
+// hd_video_key and 1080_hd_video_key and repeats them at the top level. A new size with the same naming
+// (say 2160_hd_video_key) is picked up too; any other "..._video_key" is not assumed to be an upscale.
+const VARIANT_AUX_KEY = /^((?:[a-z0-9]+_)?hd)_video_key$/;
 const VARIANT_TOP_KEYS = { hdKey: 'hd', hd1080Key: '1080_hd' };
 
 const isScalar = (v) => typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean';
@@ -116,7 +117,7 @@ function variantUrls(meta) {
   };
   for (const [name, key] of Object.entries(meta.auxKeys || {})) {
     const m = name.match(VARIANT_AUX_KEY);
-    if (m) add(m[1].toLowerCase().replace(/[^a-z0-9]+/g, '_'), key);
+    if (m) add(m[1], key);
   }
   for (const [name, variant] of Object.entries(VARIANT_TOP_KEYS)) add(variant, meta[name]);
   return [...found].sort(([a], [b]) => a.localeCompare(b));
@@ -132,7 +133,7 @@ function itemsFromAsset(...args) {
     ...base,
     variant,
     mediaUrl,
-    ext: extOf(base.mimeType, mediaUrl),
+    ext: extOf('', mediaUrl) === 'bin' ? base.ext : extOf('', mediaUrl),
     expectedBytes: null, // Grok only records the size of the original,
     width: null, //         and only its dimensions
     height: null,

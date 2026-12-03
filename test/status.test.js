@@ -23,7 +23,7 @@ test('describeJob tolerates an unknown status', () => {
   assert.deepEqual(describeJob(job('weird')), { text: 'weird', tone: 'idle', canRetry: false });
 });
 
-const crawl = (status, extra = {}) => ({ status, pages: 3, queued: 10, saved: 7, skipped: 40, unreadable: 0, exhausted: false, message: '', ...extra });
+const crawl = (status, extra = {}) => ({ status, pages: 3, queued: 10, saved: 7, withErrors: 0, skipped: 40, unreadable: 0, exhausted: false, message: '', indexStale: false, indexMessage: '', ...extra });
 
 test('describeCrawl says what is happening and which buttons apply', () => {
   assert.deepEqual(describeCrawl(null), { text: '', tone: 'idle', canStart: true, canStop: false, canResume: false });
@@ -31,8 +31,8 @@ test('describeCrawl says what is happening and which buttons apply', () => {
     text: 'Reading the gallery, page 3 · 7 saved · 40 already up to date · 3 in progress', tone: 'busy', canStart: false, canStop: true, canResume: false,
   });
   assert.equal(describeCrawl(crawl('running', { pages: 0, queued: 0, saved: 0, skipped: 0 })).text, 'Starting… · 0 saved · 0 already up to date');
-  assert.equal(describeCrawl(crawl('running', { exhausted: true }), 1).text,
-    'Whole gallery listed, finishing downloads · 7 saved · 40 already up to date · 2 in progress · 1 with errors (listed below)');
+  assert.equal(describeCrawl(crawl('running', { exhausted: true, withErrors: 1 }), 1).text,
+    'Whole gallery listed, finishing downloads · 7 saved · 40 already up to date · 1 in progress · 1 with missing files (use "Retry failed files in archive") · 1 failed (listed below)');
   const waiting = describeCrawl(crawl('running', { message: 'Open grok.com' }));
   assert.equal(waiting.tone, 'warn');
   assert.match(waiting.text, / — Open grok\.com$/);
@@ -41,7 +41,16 @@ test('describeCrawl says what is happening and which buttons apply', () => {
   });
   const err = describeCrawl(crawl('error', { queued: 7, message: 'boom' }));
   assert.deepEqual([err.tone, err.canResume, err.text.endsWith(' — boom')], ['error', true, true]);
-  assert.deepEqual(describeCrawl(crawl('done', { queued: 7, unreadable: 2 })), {
-    text: 'Whole gallery checked ✓ · 7 saved · 40 already up to date · 2 unreadable or empty', tone: 'ok', canStart: true, canStop: false, canResume: false,
+  assert.deepEqual(describeCrawl(crawl('done', { queued: 7 })), {
+    text: 'Whole gallery checked ✓ · 7 saved · 40 already up to date', tone: 'ok', canStart: true, canStop: false, canResume: false,
   });
+});
+
+test('describeCrawl does not call a run with problems a clean success, and shows the index being written', () => {
+  const withProblems = describeCrawl(crawl('done', { queued: 7, unreadable: 2 }));
+  assert.deepEqual([withProblems.tone, withProblems.text.endsWith('2 could not be read')], ['warn', true]);
+  assert.equal(describeCrawl(crawl('done', { queued: 8, withErrors: 1 })).tone, 'warn');
+  assert.match(describeCrawl(crawl('done', { queued: 7, indexStale: true })).text, / — Updating index\.csv…$/);
+  assert.match(describeCrawl(crawl('stopped', { queued: 7, indexStale: true, indexMessage: 'Could not write index.csv.' })).text, / — Could not write index\.csv\.$/);
+  assert.doesNotMatch(describeCrawl(crawl('running', { indexStale: true })).text, /index\.csv/);
 });

@@ -143,7 +143,7 @@ test('upscaled files are found from the top-level keys when auxKeys lacks them',
 });
 
 test('a video without upscales, and aux keys that are not files, give a single item', () => {
-  const s = parseSession(upscaledPayload({ auxKeys: { duration: '10', evil_video_key: 'https://example.com/x.mp4', same_video_key: `users/u1/generated/${UP}/generated_video.mp4` }, hdKey: '', hd1080Key: undefined }), CID, '');
+  const s = parseSession(upscaledPayload({ auxKeys: { duration: '10', hd_video_key: 'https://example.com/x.mp4', '1080_hd_video_key': `users/u1/generated/${UP}/generated_video.mp4` }, hdKey: '', hd1080Key: undefined }), CID, '');
   assert.deepEqual(s.items.map((i) => i.variant), ['']);
 });
 
@@ -192,4 +192,17 @@ test('details Grok did not record are null or empty, never missing', () => {
   for (const k of ['enhancedPrompt', 'negativePrompt']) assert.equal(img[k], '', k);
   assert.equal(typeof img.model, 'string');
   assert.equal(typeof img.toolData, 'object');
+});
+
+test('only upscales count as extra versions: other "..._video_key" entries are not downloaded', () => {
+  const aux = {
+    hd_video_key: `users/u1/generated/${UP}/generated_video_hd.mp4`,
+    '2160_hd_video_key': `users/u1/generated/${UP}/generated_video_2160_hd.webm`, // a size Grok might add
+    preview_video_key: `users/u1/generated/${UP}/preview.mp4`,
+    source_video_key: 'users/u1/generated/another-asset/generated_video.mp4',
+    watermarked_video_key: `users/u1/generated/${UP}/wm.mp4`,
+    'HD_video_key': `users/u1/generated/${UP}/odd.mp4`,
+  };
+  const s = parseSession(upscaledPayload({ auxKeys: aux, hdKey: '', hd1080Key: '' }), CID, '');
+  assert.deepEqual(s.items.map((i) => [i.variant, i.ext]), [['', 'mp4'], ['2160_hd', 'webm'], ['hd', 'mp4']]);
 });

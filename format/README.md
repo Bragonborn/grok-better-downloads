@@ -1,9 +1,15 @@
-# Archive format
+# Archive format for AI-generated pictures and videos
+
+**Status: draft, version 3.** One saver writes this format so far and nothing reads it yet. Expect
+it to change when a second saver or a browsing tool is built; the known weak spots are listed under
+[Open questions](#open-questions).
 
 How saved sessions are laid out on disk, and what `session.json` contains. The format is not tied
-to Grok: a saver for any other AI image or video tool can write the same thing, and one browsing
-tool can then read all of it. A fill-in copy is in
-[`templates/session.template.json`](../templates/session.template.json).
+to one tool: a saver for any AI image or video tool can write it, and one browsing tool can then
+read all of it. A fill-in copy is in [`session.template.json`](session.template.json).
+
+This folder stands on its own. It refers to nothing else in the repository it sits in, so it can be
+moved to a repository of its own when there is a second user for it.
 
 ## Layout
 
@@ -12,7 +18,7 @@ tool can then read all of it. A fill-in copy is in
   index.csv                                  one row per saved file, for spreadsheets (optional)
   2026-01-31_first-words-of-prompt_1a2b3c4d/ one folder per session
     session.json                             what this document describes
-    grok-response.json                       the tool's own data, untouched
+    <tool>-response.json                     the tool's own data, untouched
     0001_image_abcdef12.jpg                  the media files
     0002_video_12345678.mp4
     0002_video_12345678_hd.mp4               another version of item 0002
@@ -24,13 +30,16 @@ A session is whatever the tool groups work into: a conversation, a project, a jo
 
 1. **One folder per session, and `session.json` in it is the truth.** `index.csv` and anything a
    browsing tool builds can be made again from the `session.json` files.
-2. **Keep the tool's own data** next to it, unchanged, as `<tool>-response.json`. Whatever
-   `session.json` leaves out can be recovered from it later.
-3. **Every field is always present.** Unknown is `null` (or `""` for text, `[]` for lists,
-   `{}` for objects). A reader never has to check whether a field exists.
+2. **Keep the tool's own data** next to it, unchanged, in a file whose name ends in
+   `-response.json`. Whatever `session.json` leaves out can be recovered from it later.
+3. **Every field in the tables below is always present.** Unknown is `null` (or `""` for text,
+   `[]` for lists, `{}` for objects). A reader never has to check whether a field exists. Inside
+   `settings` and `toolData` only fields that have a value are present.
 4. **Times** are ISO 8601 in UTC, like `2026-01-31T12:00:00.000Z`.
 5. **Ids are the tool's own**, unchanged. `tool` + `sessionId` identifies a session, and
-   `tool` + `assetId` + `variant` identifies a file, also across archive folders.
+   `tool` + `assetId` + `variant` identifies a picture or video. The same one can be saved in more
+   than one session folder (a source picture used in several sessions), so a reader should expect
+   copies.
 6. **A file is never renamed after it is saved.** Saving a session again only adds files.
 7. **Anything only one tool has goes in `toolData`** (per item). The shared fields keep the same
    meaning for every tool.
@@ -40,6 +49,8 @@ A session is whatever the tool groups work into: a conversation, a project, a jo
    `annotations.json`.
 9. **Raise `schemaVersion`** when a field is added or changes meaning, and say so in the table at
    the end of this document.
+10. **Readers ignore fields they do not know.** A saver may add fields of its own at the session
+    level for its own use.
 
 ## `session.json`: the session
 
@@ -60,8 +71,6 @@ A session is whatever the tool groups work into: a conversation, a project, a jo
 | `savedWith` | object | `name` and `version` of the saver that wrote the file. |
 | `items` | list | One entry per media file, described below, ordered by `seq` then `variant`. |
 | `failedGenerations` | list | Requests that produced nothing: `createTime`, `generation`, `prompt`. |
-
-Grok only: `conversationId` repeats `sessionId` under Grok's name for it.
 
 ## `session.json`: each item
 
@@ -99,7 +108,7 @@ What the file is like:
 | `durationSeconds` | number or null | Length of a video. `null` for pictures. |
 | `mature` | true / false / null | Whether the tool rated it as adult content. |
 | `mimeType`, `ext` | text | File type and file name extension. |
-| `toolData` | object | Details only this tool has. See below for Grok. |
+| `toolData` | object | Details only this tool has, under names the saver chooses and documents. |
 
 Where it is saved (written by the saver):
 
@@ -114,27 +123,9 @@ Where it is saved (written by the saver):
 | `expectedBytes` | number or null | The size the tool claimed. Not reliable for Grok. |
 | `available` | true / false | Whether the tool still had the file when the session was read. |
 
-### `toolData` for Grok
-
-Present only when Grok had a value.
-
-| Field | Meaning |
-|---|---|
-| `name` | Grok's file name, such as `generated_video.mp4`. |
-| `summary` | Grok's short description of the item. |
-| `thumbhash` | A tiny blurred preview, about 25 bytes ([thumbhash](https://evanw.github.io/thumbhash/)). Lets a browsing tool show something before the real file loads. |
-| `rootAssetId` | The first picture in the chain of edits this item belongs to. |
-| `updateTime`, `lastUseTime` | When Grok last changed or used the item. |
-| `moderated` | Whether Grok blocked the item. |
-| `rootUserUploaded` | Whether the chain started from a picture the user uploaded. |
-| `sourceUrls` | Addresses of the source pictures, for sources that are not in the session. |
-| `mediaReferences` | Ids of extra reference media used for a picture edit. |
-
-Everything else Grok sent is in `grok-response.json`.
-
 ## Adding another tool
 
-1. Copy `templates/session.template.json`.
+1. Copy `session.template.json`.
 2. Choose a `tool` name and keep it forever.
 3. Fill the shared fields from the tool's data. Leave what the tool does not have at `null`, `""`,
    `[]` or `{}`.
@@ -142,6 +133,34 @@ Everything else Grok sent is in `grok-response.json`.
    `<tool>-response.json`.
 5. For a local tool such as ComfyUI, the workflow file is the tool's own data: save it next to
    `session.json` and put the values that match (prompt, model, seed, size) in the shared fields.
+
+## Open questions
+
+Not decided yet. Each should be settled when a second saver or the browsing tool shows what is
+needed, not before.
+
+- **No content hash.** A `sha256` per file would give reliable duplicate detection, a check that
+  a file is intact, and an identity for tools that have no stable ids. Until then a reader can
+  hash the files itself.
+- **Saver bookkeeping sits beside the description.** `status`, `error`, `mediaUrl`,
+  `expectedBytes`, `available`, `lastSavedAt` and `sourceFetchedAt` describe the saving, not the
+  media. They may move into a group of their own. `available` repeats `status: unavailable`.
+- **`""` means both "none" and "unknown"** for text and times. `null` for unknown would be clearer.
+- **Upscales as `variant`.** Some tools give an upscale an id of its own; a reader would then meet
+  two ways of saying the same thing. Variant names carry no meaning (`hd` is not a size), and a
+  variant's `width` and `height` are `null`.
+- **`settings` uses each tool's own names**, so it cannot be filtered across tools. `model` and
+  `durationSeconds` exist because they are worth filtering on; more may be needed.
+- **`generation` is a fixed list** without `upscale`, `extend`, `inpaint` or `video-to-video`.
+- **`enhancedPrompt` holds whatever the tool produced**, which for one tool is JSON, not prose.
+- **No link per item.** `sourceUrl` opens the session; opening one picture needs knowledge of the tool.
+- **Several tools in one archive folder** could collide on folder names and `index.csv`.
+  `<archive>/<tool>/…` would avoid it.
+- **Four session times** (`createTime`, `modifyTime`, `startTime`, `endTime`) and no stated one
+  to sort by. `createTime` when known, else `startTime`, is the likely answer.
+- **No machine-checkable schema.** The template has example values and cannot validate a file.
+- **`annotations.json` is only reserved**, not designed. Keyed by variant, a rating would stick to
+  one version of a video; it should probably be keyed without it.
 
 ## Versions
 

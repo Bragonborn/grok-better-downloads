@@ -5,6 +5,8 @@ import { sessionsToRetry } from '../lib/repair.js';
 import { describeJob, describeCrawl } from '../lib/status.js';
 import { CRAWL_KEY, getCrawl, startCrawl, stopCrawl, resumeCrawl, crawlTick, makeArchiveLookup } from '../lib/crawl.js';
 import { makeTabFetch } from '../lib/tab-fetch.js';
+import { makeSleep } from '../lib/steady-timer.js';
+import { rebuildIndex } from '../lib/index-file.js';
 import { processJob } from '../lib/worker.js';
 
 const storage = chrome.storage.local;
@@ -12,6 +14,7 @@ const $ = (id) => document.getElementById(id);
 let root = null;
 let queueStopped = null;
 let folderReady = false;
+const sleep = makeSleep('timer-worker.js'); // keeps time while the panel is hidden
 
 function showBanner(text) {
   $('banner').textContent = text;
@@ -93,8 +96,11 @@ function button(label, onClick) {
   return b;
 }
 
+let renderSeq = 0;
 async function render() {
+  const mine = ++renderSeq;
   const jobs = await listJobs(storage);
+  if (mine !== renderSeq) return; // a newer render is on its way; do not draw an older list over it
   $('empty').hidden = jobs.length > 0;
   $('clear-completed').hidden = !jobs.some((j) => j.status === 'saved');
   const list = $('jobs');
@@ -146,7 +152,7 @@ function wake() {
 function nap(ms) {
   return new Promise((resolve) => {
     wakeUp = () => { wakeUp = null; resolve(); };
-    setTimeout(() => wakeUp && wakeUp(), ms);
+    sleep(ms).then(() => wakeUp && wakeUp());
   });
 }
 
@@ -163,7 +169,7 @@ async function workerLoop() {
       }
       const job = await nextRunnableJob(storage);
       if (!job) { await nap(5000); continue; }
-      const result = await processJob(job.conversationId, { storage, root, saverVersion: chrome.runtime.getManifest().version });
+      const result = await processJob(job.conversationId, { storage, root, sleep, saverVersion: chrome.runtime.getManifest().version });
       if (result && result.fatal) {
         queueStopped = result.message;
         showBanner(`Queue stopped: ${result.message}. Fix the problem, then click Retry on that session.`);
@@ -176,14 +182,13 @@ async function workerLoop() {
 
 const CRAWL_INTRO = $('crawl-status').textContent;
 const tabFetch = makeTabFetch(chrome.tabs);
-let archiveLookup = null; // { runId, isArchived }: the folder list is read once per crawl
+let archiveLookup = null; // { runId, isArchived, handled }: the folder list is read once per crawl
 
 async function renderCrawl() {
   const crawl = await getCrawl(storage);
-  const problems = crawl
-    ? (await listJobs(storage)).filter((j) => j.source === 'crawl' && (j.status === 'saved-with-errors' || j.status === 'failed')).length
-    : 0;
-  const d = describeCrawl(crawl, problems);
+  const failed = crawl ? (await listJobs(storage)).filter((j) => j.source === 'crawl' && j.status === 'failed').length : 0;
+  const d = describeCrawl(crawl, failed);
+  renderUnreadable(crawl ? crawl.unreadableList || [] : []);
   $('crawl-status').textContent = d.text || CRAWL_INTRO;
   $('crawl-status').className = 'crawl-status tone-' + d.tone;
   $('crawl-start').hidden = !d.canStart;
@@ -192,6 +197,19 @@ async function renderCrawl() {
   $('crawl-resume').hidden = !d.canResume;
   $('crawl-stop').hidden = !d.canStop;
   $('crawl-recheck').disabled = !d.canStart;
+}
+
+let unreadableShown = -1;
+function renderUnreadable(list) {
+  $('crawl-unreadable').hidden = list.length === 0;
+  if (list.length === unreadableShown) return;
+  unreadableShown = list.length;
+  $('crawl-unreadable-count').textContent = `${list.length} session${list.length === 1 ? '' : 's'} could not be read`;
+  $('crawl-unreadable-list').replaceChildren(...list.map(({ conversationId, reason }) => {
+    const li = document.createElement('li');
+    li.textContent = `${conversationId}: ${reason}`;
+    return li;
+  }));
 }
 
 $('crawl-start').onclick = async () => {
@@ -210,14 +228,18 @@ async function crawlLoop() {
         const crawl = await getCrawl(storage);
         if (crawl && root && folderReady) {
           if (!archiveLookup || archiveLookup.runId !== crawl.runId) {
-            archiveLookup = { runId: crawl.runId, isArchived: makeArchiveLookup(root) };
+            archiveLookup = { runId: crawl.runId, isArchived: makeArchiveLookup(root), handled: new Set() };
           }
-          wait = await crawlTick({ storage, fetchImpl: tabFetch, isArchived: archiveLookup.isArchived });
+          const archive = root;
+          wait = await crawlTick({
+            storage, fetchImpl: tabFetch, isArchived: archiveLookup.isArchived, handled: archiveLookup.handled,
+            rebuildIndex: () => rebuildIndex(archive),
+          });
         }
       } catch (e) {
         console.error('[Grok Archiver] crawl', e);
       }
-      await new Promise((resolve) => setTimeout(resolve, wait));
+      await sleep(wait);
     }
   });
 }

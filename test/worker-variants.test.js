@@ -92,3 +92,44 @@ test('a re-queue from the archive keeps the time the data was read', async () =>
   await save(ctx, raw(true), mediaFetch(), null);
   assert.equal(JSON.parse(folder(ctx).text('session.json')).sourceFetchedAt, '2026-12-03T10:00:00.000Z');
 });
+
+test('an item kept from an archive written by an older version gets every current field', async () => {
+  const ctx = newCtx();
+  await save(ctx, raw(false), mediaFetch());
+  const dir = folder(ctx);
+  const session = JSON.parse(dir.text('session.json'));
+  // As version 1 wrote it: an item Grok no longer lists, without the newer fields.
+  const old = { assetId: 'gone0000-0000-4000-8000-000000000000', kind: 'image', generation: 'uploaded', createTime: '', prompt: '', mediaUrl: 'https://assets.grok.com/x', mimeType: 'image/jpeg', ext: 'jpg', seq: 2, fileName: '0002_image_gone0000.jpg', status: 'saved', sizeBytes: 5 };
+  dir.files.set('0002_image_gone0000.jpg', new Uint8Array(5));
+  dir.files.set('session.json', new TextEncoder().encode(JSON.stringify({ ...session, schemaVersion: 1, items: [...session.items, old] })));
+
+  await save(ctx, raw(false), mediaFetch());
+  const after = JSON.parse(dir.text('session.json'));
+  const [fresh, kept] = after.items;
+  assert.deepEqual(Object.keys(kept).sort(), Object.keys(fresh).sort());
+  assert.deepEqual([kept.variant, kept.width, kept.toolData, kept.settings, kept.status, kept.sizeBytes], ['', null, {}, {}, 'saved', 5]);
+});
+
+test('a session whose id ends like another session\'s does not overwrite it', async () => {
+  const ctx = newCtx();
+  await save(ctx, raw(true), mediaFetch());
+  const OTHER = 'ffffffff-0000-4000-8000-00000000abcd'; // same last 8 characters as CID
+  const otherRaw = raw(false).replaceAll(CID, OTHER);
+  const run = async () => {
+    await enqueueJob(ctx.storage, { conversationId: OTHER, rawText: otherRaw, sourceUrl: '' }, NOW);
+    return processJob(OTHER, { ...ctx, fetchImpl: mediaFetch(), sleep: async () => {}, now: () => NOW });
+  };
+  assert.equal((await run()).status, 'saved');
+  assert.equal((await run()).status, 'saved'); // saving it again finds its own folder
+  const byId = Object.fromEntries([...ctx.root.dirs.values()].map((d) => [JSON.parse(d.text('session.json')).conversationId, d]));
+  assert.deepEqual(Object.keys(byId).sort(), [CID, OTHER].sort());
+  assert.equal(ctx.root.dirs.size, 2);
+  assert.equal(byId[OTHER].name.endsWith('_' + OTHER), true);
+  assert.equal(JSON.parse(byId[CID].text('session.json')).items.length, 3, 'the first session is untouched');
+});
+
+test('a session saved by hand still updates index.csv straight away', async () => {
+  const ctx = newCtx();
+  await save(ctx, raw(false), mediaFetch());
+  assert.equal(parseCsv(ctx.root.text('index.csv')).length, 2);
+});

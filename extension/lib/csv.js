@@ -87,3 +87,13 @@ export function mergeIndex(existingText, sessionFolder, newRows) {
   }));
   return serializeCsv([header, ...kept, ...mapped]);
 }
+
+// The whole index from scratch: allRows are index rows for every session. Keeps the columns of an existing file.
+export function rebuildIndexText(existingText, allRows) {
+  const first = parseCsv(existingText)[0];
+  const header = first && first[0] === 'session_folder' ? first : INDEX_COLUMNS;
+  return serializeCsv([header, ...allRows.map((r) => header.map((h) => {
+    const k = INDEX_COLUMNS.indexOf(h);
+    return k >= 0 ? r[k] : '';
+  }))]);
+}

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  INDEX_COLUMNS, csvEscape, formatSettings, formatCreated, indexRowsFor, serializeCsv, parseCsv, mergeIndex,
+  INDEX_COLUMNS, csvEscape, formatSettings, formatCreated, indexRowsFor, serializeCsv, parseCsv, mergeIndex, rebuildIndexText,
 } from '../extension/lib/csv.js';
 
 const IMG1 = '11111111-1111-4111-8111-111111111111';
@@ -103,4 +103,15 @@ test('an upscaled version gets its own row, labelled, and never becomes a source
   assert.equal(rows[2][6], '16:9 · 10s · 720p · custom · 1080 HD upscale');
   assert.equal(rows[1][6], '16:9 · 10s · 720p · custom');
   assert.equal(rows[3][4], '0002_video_22222222.mp4');
+});
+
+test('rebuildIndexText writes every row and keeps the columns of an existing file', () => {
+  const rows = indexRowsFor(record);
+  assert.deepEqual(parseCsv(rebuildIndexText(null, rows)), [INDEX_COLUMNS, ...rows.map((r) => r.map(String))]);
+  const custom = serializeCsv([['session_folder', 'file', 'my notes', 'status'], ['old', 'old.jpg', 'keep?', 'saved']]);
+  assert.deepEqual(parseCsv(rebuildIndexText(custom, rows)), [
+    ['session_folder', 'file', 'my notes', 'status'],
+    [record.folderName, '0001_image_11111111.jpg', '', 'saved'],
+    [record.folderName, '0002_video_22222222.mp4', '', 'failed'],
+  ]);
 });

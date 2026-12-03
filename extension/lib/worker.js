@@ -1,6 +1,6 @@
 // Save one queued session end to end (spec §5.1). Runs in the side panel page.
 import { parseSession } from './parse.js';
-import { SCHEMA_VERSION, TOOL, SAVER_NAME } from './format.js';
+import { SCHEMA_VERSION, TOOL, SAVER_NAME, ITEM_DEFAULTS } from './format.js';
 import { assignSequence, folderNameFor, sessionSuffix } from './naming.js';
 import { indexRowsFor, mergeIndex } from './csv.js';
 import { getJob, getJobData, updateJob } from './jobs.js';
@@ -31,18 +31,27 @@ export async function processJob(conversationId, { storage, root, fetchImpl = fe
       return update({ status: 'failed', message: 'Grok format changed' });
     }
 
-    const dir = await getOrCreateSessionFolder(root, folderNameFor(parsed), sessionSuffix(parsed.conversationId));
-    let previous = null;
-    try {
-      previous = JSON.parse((await readText(dir, 'session.json')) || 'null');
-    } catch {
-      previous = null;
+    const readPrevious = async (folder) => {
+      try {
+        return JSON.parse((await readText(folder, 'session.json')) || 'null');
+      } catch {
+        return null;
+      }
+    };
+    const folderName = folderNameFor(parsed);
+    let dir = await getOrCreateSessionFolder(root, folderName, sessionSuffix(parsed.conversationId));
+    let previous = await readPrevious(dir);
+    if (previous && previous.conversationId && previous.conversationId !== parsed.conversationId) {
+      // Another session whose id ends in the same 8 characters owns that folder: use the whole id.
+      const fullName = folderName.slice(0, -sessionSuffix(parsed.conversationId).length) + parsed.conversationId;
+      dir = await getOrCreateSessionFolder(root, fullName, parsed.conversationId);
+      previous = await readPrevious(dir);
     }
 
     // Known only from Grok's session list ("Save all sessions"); kept from the last save otherwise.
     const listed = (key, fallback) => (data.info && data.info[key] != null ? data.info[key] : previous && previous[key] != null ? previous[key] : fallback);
 
-    // Field by field description: docs/archive-format.md
+    // Field by field description: format/README.md, and docs/grok-fields.md for the Grok-only parts
     const record = {
       schemaVersion: SCHEMA_VERSION,
       tool: TOOL,
@@ -60,7 +69,7 @@ export async function processJob(conversationId, { storage, root, fetchImpl = fe
       sourceFetchedAt: data.fetchedAt || (previous && previous.sourceFetchedAt) || null,
       sourceUrl: parsed.sourceUrl,
       savedWith: { name: SAVER_NAME, version: saverVersion },
-      items: assignSequence(parsed.items, previous && previous.items),
+      items: assignSequence(parsed.items, previous && previous.items).map((i) => ({ ...ITEM_DEFAULTS, ...i })),
       failedGenerations: parsed.failedGenerations,
     };
 
@@ -97,13 +106,17 @@ export async function processJob(conversationId, { storage, root, fetchImpl = fe
     await writes;
 
     await writeText(dir, 'grok-response.json', data.rawText);
-    try {
-      const existing = await readText(root, 'index.csv');
-      await writeText(root, 'index.csv', mergeIndex(existing, dir.name, indexRowsFor(record)));
-    } catch (e) {
-      if (e.name === 'NotAllowedError') throw e;
-      return update({ status: 'index-locked', done: done(), errors: errors(),
-        message: 'Could not write index.csv. Close it in Excel, then click Retry.' });
+    // Rewriting the whole index after each session is too slow for a whole gallery: "Save all sessions"
+    // writes it once at the end instead (crawl.js, index-file.js).
+    if (job.source !== 'crawl') {
+      try {
+        const existing = await readText(root, 'index.csv');
+        await writeText(root, 'index.csv', mergeIndex(existing, dir.name, indexRowsFor(record)));
+      } catch (e) {
+        if (e.name === 'NotAllowedError') throw e;
+        return update({ status: 'index-locked', done: done(), errors: errors(),
+          message: 'Could not write index.csv. Close it in Excel, then click Retry.' });
+      }
     }
     return update({ status: errors() ? 'saved-with-errors' : 'saved', done: done(), errors: errors(), pauses: 0, message: '' });
   } catch (e) {

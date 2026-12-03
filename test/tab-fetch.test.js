@@ -35,6 +35,30 @@ test('skips sleeping tabs and tabs whose page script is gone', async () => {
 test('fails with NoGrokTabError when no tab answers, and with the page error when the request itself failed', async () => {
   await assert.rejects(makeTabFetch(fakeTabs([], () => null))('u'), NoGrokTabError);
   await assert.rejects(makeTabFetch(fakeTabs([{ id: 1 }], () => undefined))('u'), NoGrokTabError);
-  await assert.rejects(makeTabFetch(fakeTabs([{ id: 1 }], () => new Promise(() => {})), { timeoutMs: 5 })('u'), NoGrokTabError);
   await assert.rejects(makeTabFetch(fakeTabs([{ id: 1 }], () => ({ error: 'Failed to fetch' })))('u'), /Failed to fetch/);
+});
+
+test('a tab that does not answer in time is reported as that, not as a missing tab; another tab is still tried', async () => {
+  const silent = () => new Promise(() => {});
+  await assert.rejects(makeTabFetch(fakeTabs([{ id: 1 }], silent), { timeoutMs: 5 })('u'), (e) => !(e instanceof NoGrokTabError) && /did not answer in time/.test(e.message));
+  const tabs = fakeTabs([{ id: 1 }, { id: 2 }], (id) => (id === 1 ? silent() : { status: 200, text: 'ok' }));
+  assert.equal(await (await makeTabFetch(tabs, { timeoutMs: 5 })('u')).text(), 'ok');
+});
+
+test('leaves no timer running after an answer (a 60 s timer per request would pile up over a long run)', async () => {
+  const before = process.getActiveResourcesInfo().filter((r) => r === 'Timeout').length;
+  await makeTabFetch(fakeTabs([{ id: 7 }], () => ({ status: 200, text: '' })))('u');
+  assert.equal(process.getActiveResourcesInfo().filter((r) => r === 'Timeout').length, before);
+});
+
+test('asks Chrome not to put the tab it uses to sleep, once per tab', async () => {
+  const tabs = fakeTabs([{ id: 7 }], () => ({ status: 200, text: '' }));
+  const updates = [];
+  tabs.update = async (id, props) => { updates.push([id, props]); };
+  const f = makeTabFetch(tabs);
+  await f('u');
+  await f('u');
+  assert.deepEqual(updates, [[7, { autoDiscardable: false }]]);
+  tabs.update = () => { throw new Error('not allowed'); };
+  assert.equal((await makeTabFetch(tabs)('u')).status, 200, 'a refusal does not matter');
 });

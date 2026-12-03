@@ -18,15 +18,17 @@ For each session, one folder named `<date>_<first words of the prompt>_<id>` hol
   video length, source images and save status; for the session its title, star and dates
 - `grok-response.json`: the raw Grok data, so the session can be re-read later
 
-An `index.csv` at the top of the archive folder lists every saved item across all sessions.
+An `index.csv` at the top of the archive folder lists every saved item across all sessions. During
+**Save all sessions** it is written once, when the run ends or is stopped.
 
 Saving the same session again only downloads new items, including upscales made since the last
 save. Videos deleted on Grok are marked unavailable instead of failing the save.
 
-`session.json` follows a format that is not tied to Grok, so that media from other AI tools can be
-archived the same way and browsed together later. It is described in
-[docs/archive-format.md](docs/archive-format.md), with a fill-in copy in
-[templates/session.template.json](templates/session.template.json).
+`session.json` follows a draft format that is not tied to Grok, so that media from other AI tools
+can be archived the same way and browsed together later. The format has a folder of its own,
+[format/](format/README.md), with a fill-in copy for other tools; it does not depend on this
+extension and can move to its own repository later. What is specific to Grok is in
+[docs/grok-fields.md](docs/grok-fields.md).
 
 ## Install
 
@@ -65,15 +67,27 @@ re-queue sessions with missing files.
 It goes through your sessions from the most recently changed to the oldest, reading and saving a
 couple at a time with a pause between requests, so a large gallery takes hours. The panel shows
 how far it is. **Stop** keeps the place and **Resume** continues from it, also after closing
-Chrome. Sessions that finish leave the list; ones with failed files stay there with a Retry button.
+Chrome.
+
+What it does when something goes wrong:
+
+- **Grok refuses requests, or the connection drops:** it waits, longer each time up to ten
+  minutes, and continues on its own.
+- **One session cannot be read:** it is passed over and listed in the panel with the reason, and
+  the run continues. The next run tries it again.
+- **Some files of a session fail to download:** the rest is saved and the session is counted as
+  "with missing files". **Retry failed files in archive** or the next run fetches them.
+- **Several sessions in a row fail:** the run stops and says why, instead of going through the
+  whole gallery failing. **Resume** continues from the same place.
+- **Grok asks for a login:** the run stops until you click **Resume**.
 
 Running it again later is quick: a session that is fully saved and that Grok has not changed since
-is skipped without downloading anything. Tick **Also re-read sessions that are already saved** to
+is skipped without any request for it. Tick **Also re-read sessions that are already saved** to
 check every session again anyway. That is the way to pick up videos you upscaled after saving them,
-in case Grok does not mark the session as changed when you upscale.
+in case Grok does not mark the session as changed when you upscale. Sessions you make or change
+while a run is going can be missed by that run; the next one picks them up.
 
-A whole gallery can need a lot of disk space, more with upscaled videos. If Grok starts refusing
-requests, the extension waits and continues on its own.
+A whole gallery can need a lot of disk space, more with upscaled videos.
 
 The extension downloads with your own Grok login in your browser. It does not send anything
 anywhere else.
