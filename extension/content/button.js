@@ -10,8 +10,17 @@ const ONLY_OPEN_PANEL = new Set(['queued', 'running', 'paused', 'waiting-permiss
 let current = null; // { href, post, conversationId }
 let button = null;
 
+// This script can be put into the same page more than once: the side panel and background.js inject it
+// again when the copy already there stopped working (extension updated or reloaded). The newest copy
+// takes over; older ones go quiet.
+const INSTANCE = `${Date.now()}-${Math.random()}`;
+document.documentElement.dataset.grokArchiver = INSTANCE;
+const isNewest = () => document.documentElement.dataset.grokArchiver === INSTANCE;
+
 function ensureButton() {
   if (button) return button;
+  // Left behind by a copy of this script from before the extension was updated or reloaded.
+  for (const old of document.querySelectorAll('#grok-archiver-save')) old.remove();
   button = document.createElement('button');
   button.type = 'button';
   button.id = 'grok-archiver-save';
@@ -78,6 +87,11 @@ async function save(panelOpened) {
 }
 
 function onUrlChange() {
+  if (!isNewest()) {
+    clearInterval(urlPoll);
+    if (button) button.remove();
+    return;
+  }
   const post = parsePostUrl(location.href);
   if (!post) {
     current = null;
@@ -91,14 +105,14 @@ function onUrlChange() {
 
 // Keyboard shortcut, relayed by background.js after it opened the panel.
 chrome.runtime.onMessage.addListener((msg) => {
-  if (!msg || msg.type !== 'save-session') return;
+  if (!msg || msg.type !== 'save-session' || !isNewest()) return;
   onUrlChange(); // don't wait for the poll if Grok just navigated
   save(msg.panelOpened);
 });
 
 // "Save all sessions" runs in the side panel but reads Grok through this tab, so the user's login applies.
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  if (!msg || msg.type !== 'grok-fetch') return false;
+  if (!msg || msg.type !== 'grok-fetch' || !isNewest()) return false;
   if (!isGalleryApiUrl(msg.url)) {
     sendResponse({ error: 'Not a Grok gallery address' });
     return false;
@@ -115,5 +129,5 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
 });
 
+const urlPoll = setInterval(onUrlChange, 500);
 onUrlChange();
-setInterval(onUrlChange, 500);

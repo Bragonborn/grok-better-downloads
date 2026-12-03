@@ -181,7 +181,7 @@ async function workerLoop() {
 // ---- Whole gallery ("Save all sessions") ----
 
 const CRAWL_INTRO = $('crawl-status').textContent;
-const tabFetch = makeTabFetch(chrome.tabs);
+const tabFetch = makeTabFetch(chrome.tabs, { scripting: chrome.scripting });
 let archiveLookup = null; // { runId, isArchived, handled }: the folder list is read once per crawl
 
 async function renderCrawl() {

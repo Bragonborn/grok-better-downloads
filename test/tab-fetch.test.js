@@ -62,3 +62,82 @@ test('asks Chrome not to put the tab it uses to sleep, once per tab', async () =
   tabs.update = () => { throw new Error('not allowed'); };
   assert.equal((await makeTabFetch(tabs)('u')).status, 200, 'a refusal does not matter');
 });
+
+// ---- getting a tab by itself ----
+
+// tabs whose page script is dead until `revive` is called for them (as after an extension update).
+function deadTabs(ids, { discarded = [] } = {}) {
+  const alive = new Set();
+  const t = fakeTabs(ids.map((id) => ({ id, discarded: discarded.includes(id) })), (id) => {
+    if (!alive.has(id)) throw new Error('Receiving end does not exist');
+    return { status: 200, text: `from ${id}` };
+  });
+  t.created = [];
+  t.create = async (props) => { t.created.push(props); };
+  t.revive = (id) => alive.add(id);
+  return t;
+}
+const noWait = { settleMs: 0, wait: async () => {} };
+
+test('a tab left without a working page script gets a fresh one and is asked again, without the user reloading it', async () => {
+  const tabs = deadTabs([5]);
+  const injected = [];
+  const scripting = { executeScript: async (what) => { injected.push(what); tabs.revive(what.target.tabId); } };
+  const res = await makeTabFetch(tabs, { scripting, ...noWait })('u');
+  assert.equal(await res.text(), 'from 5');
+  assert.deepEqual(injected, [{ target: { tabId: 5 }, files: ['content/loader.js'] }]);
+  assert.deepEqual(tabs.created, [], 'no new tab needed');
+
+  await makeTabFetch(tabs, { scripting, ...noWait })('u');
+  assert.equal(injected.length, 1, 'a tab that answers is not injected again');
+});
+
+test('when no grok.com tab is open it opens one in the background and says so', async () => {
+  const tabs = deadTabs([]);
+  const f = makeTabFetch(tabs, { scripting: { executeScript: async () => {} }, ...noWait });
+  await assert.rejects(f('u'), (e) => e instanceof NoGrokTabError && /Opening grok\.com in a background tab/.test(e.message));
+  assert.deepEqual(tabs.created, [{ url: 'https://grok.com/imagine', active: false }]);
+});
+
+test('when a tab cannot be revived it opens a new one instead of reloading the user\'s tab', async () => {
+  const tabs = deadTabs([5]);
+  tabs.reload = () => { throw new Error('must not reload a tab the user has open'); };
+  const scripting = { executeScript: async () => { throw new Error('Cannot access contents of the page'); } };
+  await assert.rejects(makeTabFetch(tabs, { scripting, ...noWait })('u'), /Opening grok\.com in a background tab/);
+  assert.equal(tabs.created.length, 1);
+});
+
+test('a sleeping tab is not woken; a new one is opened', async () => {
+  const tabs = deadTabs([5], { discarded: [5] });
+  let injected = 0;
+  await assert.rejects(makeTabFetch(tabs, { scripting: { executeScript: async () => { injected++; } }, ...noWait })('u'), /Opening grok\.com/);
+  assert.deepEqual([injected, tabs.created.length], [0, 1]);
+});
+
+test('it does not keep opening tabs: one per minute, two at most, then it asks the user', async () => {
+  const tabs = deadTabs([]);
+  let clock = 0;
+  const f = makeTabFetch(tabs, { scripting: null, now: () => clock, ...noWait });
+  await assert.rejects(f('u'), /Opening grok\.com/);
+  clock += 3000;
+  await assert.rejects(f('u'), /Waiting for the grok\.com tab to load/);
+  assert.equal(tabs.created.length, 1);
+  clock += 60000;
+  await assert.rejects(f('u'), /Opening grok\.com/);
+  clock += 60000;
+  await assert.rejects(f('u'), /Could not reach grok\.com through any tab/);
+  clock += 600000;
+  await assert.rejects(f('u'), NoGrokTabError);
+  assert.equal(tabs.created.length, 2);
+});
+
+test('the tab it opened is used once it has loaded', async () => {
+  const tabs = deadTabs([]);
+  let list = [];
+  tabs.query = async () => list;
+  const f = makeTabFetch(tabs, { ...noWait });
+  await assert.rejects(f('u'), /Opening grok\.com/);
+  list = [{ id: 9 }];
+  tabs.revive(9); // loaded: Chrome put the page script in
+  assert.equal(await (await f('u')).text(), 'from 9');
+});

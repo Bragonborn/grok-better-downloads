@@ -59,8 +59,9 @@ re-queue sessions with missing files.
 
 ### The whole gallery
 
-1. Open grok.com in a tab, signed in. Any page will do. If the tab was already open when you
-   installed or updated the extension, reload it once.
+1. Open grok.com in a tab, signed in. Any page will do. The extension reconnects to a tab that
+   was already open when you installed or updated it, and opens a background grok.com tab itself
+   if it cannot reach one.
 2. Open the side panel and click **Save all sessions**.
 3. Leave the grok.com tab and the side panel open while it runs.
 
