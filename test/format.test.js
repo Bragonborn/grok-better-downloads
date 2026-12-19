@@ -6,7 +6,7 @@ import { fakeStorage } from './helpers/fake-storage.js';
 import { FakeDirectoryHandle } from './helpers/fake-fs.js';
 import { enqueueJob } from '../extension/lib/jobs.js';
 import { processJob } from '../extension/lib/worker.js';
-import { SCHEMA_VERSION, TOOL } from '../extension/lib/format.js';
+import { SCHEMA_VERSION, TOOL, PARSER_VERSION } from '../extension/lib/format.js';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const template = JSON.parse(read('../format/session.template.json'));
@@ -36,7 +36,7 @@ test('session.json has exactly the fields of the template (plus Grok\'s conversa
 test('session.json says which tool and saver wrote it, and carries what Grok\'s list knew', async () => {
   const s = await savedSession();
   assert.deepEqual([s.schemaVersion, s.tool, s.sessionId, s.conversationId], [SCHEMA_VERSION, TOOL, CID, CID]);
-  assert.deepEqual(s.savedWith, { name: 'grok-imagine-archiver', version: '9.9.9' });
+  assert.deepEqual(s.savedWith, { name: 'grok-imagine-archiver', version: '9.9.9', parser: PARSER_VERSION });
   assert.deepEqual([s.title, s.starred, s.createTime, s.modifyTime], ['Viking', true, '2026-08-23T18:00:00.000Z', '2026-08-24T00:00:00.000Z']);
 });
 

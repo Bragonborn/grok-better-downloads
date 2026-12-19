@@ -88,6 +88,10 @@ check every session again anyway. That is the way to pick up videos you upscaled
 in case Grok does not mark the session as changed when you upscale. Sessions you make or change
 while a run is going can be missed by that run; the next one picks them up.
 
+After an update that reads more from Grok's data, the next run also brings sessions saved by the older
+version up to date. It reads them again from the `grok-response.json` saved in each session folder, so it
+asks Grok for nothing and downloads nothing; the panel counts them as "brought up to date from saved data".
+
 A whole gallery can need a lot of disk space, more with upscaled videos.
 
 The extension downloads with your own Grok login in your browser. It does not send anything

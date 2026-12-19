@@ -1,6 +1,6 @@
 // Save one queued session end to end (spec §5.1). Runs in the side panel page.
 import { parseSession } from './parse.js';
-import { SCHEMA_VERSION, TOOL, SAVER_NAME, ITEM_DEFAULTS } from './format.js';
+import { SCHEMA_VERSION, TOOL, SAVER_NAME, PARSER_VERSION, ITEM_DEFAULTS } from './format.js';
 import { assignSequence, folderNameFor, sessionSuffix } from './naming.js';
 import { indexRowsFor, mergeIndex } from './csv.js';
 import { getJob, getJobData, updateJob } from './jobs.js';
@@ -68,7 +68,7 @@ export async function processJob(conversationId, { storage, root, fetchImpl = fe
       // When this data was read from Grok. "Save all sessions" skips a session Grok has not changed since.
       sourceFetchedAt: data.fetchedAt || (previous && previous.sourceFetchedAt) || null,
       sourceUrl: parsed.sourceUrl,
-      savedWith: { name: SAVER_NAME, version: saverVersion },
+      savedWith: { name: SAVER_NAME, version: saverVersion, parser: PARSER_VERSION },
       items: assignSequence(parsed.items, previous && previous.items).map((i) => ({ ...ITEM_DEFAULTS, ...i })),
       failedGenerations: parsed.failedGenerations,
     };

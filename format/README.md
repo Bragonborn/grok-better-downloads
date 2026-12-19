@@ -68,7 +68,7 @@ A session is whatever the tool groups work into: a conversation, a project, a jo
 | `lastSavedAt` | time | When this file was last written. |
 | `sourceFetchedAt` | time or null | When the data was read from the tool. If `modifyTime` in the tool is later than this, the saved copy is out of date. |
 | `sourceUrl` | text | A link that opens the session in the tool. |
-| `savedWith` | object | `name` and `version` of the saver that wrote the file. |
+| `savedWith` | object | `name` and `version` of the saver that wrote the file, and `parser`: a number the saver raises whenever it learns to read more from the tool's data. A file with a lower number can be read again from the tool's raw data saved beside it. |
 | `items` | list | One entry per media file, described below, ordered by `seq` then `variant`. |
 | `failedGenerations` | list | Requests that produced nothing: `createTime`, `generation`, `prompt`. |
 
@@ -84,7 +84,7 @@ What it is:
 | `assetId` | text | The tool's id for the picture or video. |
 | `variant` | text | `""` for the original. Otherwise the name of this version: `hd`, `1080_hd`. |
 | `kind` | text | `image` or `video` (later also `audio`). |
-| `generation` | text | How it was made: `text-to-image`, `image-edit`, `image-to-video`, `text-to-video`, `uploaded` (the user's own file), `unknown`. |
+| `generation` | text | How it was made: `text-to-image`, `image-edit`, `image-to-video`, `text-to-video`, `reference-to-video` (a video guided by several pictures), `video-extension` (a video continued from another), `template` (a ready-made effect applied to a picture), `uploaded` (the user's own file), `unknown`. |
 | `createTime` | time or `""` | When the tool made it. |
 
 How it was made:

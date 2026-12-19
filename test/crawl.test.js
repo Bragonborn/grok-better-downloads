@@ -9,8 +9,9 @@ import { processJob } from '../extension/lib/worker.js';
 import { NoGrokTabError } from '../extension/lib/tab-fetch.js';
 import {
   getCrawl, startCrawl, stopCrawl, resumeCrawl, crawlTick, isSessionCurrent, makeArchiveLookup,
-  MAX_AHEAD, IDLE_MS, REQUEST_GAP_MS, BACKOFF_BASE_MS, MAX_SESSION_FAILURES, MAX_UNREADABLE_RUN, MAX_ERROR_RUN, MAX_EMPTY_PAGES, INDEX_RETRY_MS,
+  MAX_AHEAD, IDLE_MS, REQUEST_GAP_MS, BACKOFF_BASE_MS, MAX_SESSION_FAILURES, MAX_UNREADABLE_RUN, MAX_ERROR_RUN, MAX_EMPTY_PAGES, INDEX_RETRY_MS, DISK_STEP_MS,
 } from '../extension/lib/crawl.js';
+import { describeCrawl } from '../extension/lib/status.js';
 
 const cid = (n) => `c0000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const aid = (n) => `a${String(n).padStart(7, '0')}-0000-4000-8000-000000000000`;
@@ -589,4 +590,78 @@ test('the session title, star and dates from Grok\'s list are saved with the ses
     ['Title of 01', false, '2026-10-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z'],
     ['Title of 02', true, '2026-10-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z'],
   ]);
+});
+
+// ---- sessions saved by an older parse.js ----
+
+// Makes the saved copies look as if an older parse.js had written them (no parser number, no new fields).
+function ageSavedSessions(ctx, { dropRaw = false } = {}) {
+  for (const dir of ctx.root.dirs.values()) {
+    if (!dir.files.has('session.json')) continue;
+    const s = JSON.parse(dir.text('session.json'));
+    delete s.savedWith.parser;
+    for (const i of s.items) { i.generation = 'unknown'; i.sourceAssetIds = []; }
+    dir.files.set('session.json', new TextEncoder().encode(JSON.stringify(s)));
+    if (dropRaw) dir.files.delete('grok-response.json');
+  }
+}
+
+test('a run re-reads sessions saved by an older parser from disk: no request to Grok, nothing downloaded again', async () => {
+  const ctx = setup(5);
+  await ctx.start();
+  await ctx.runToEnd();
+  ageSavedSessions(ctx);
+  ctx.grok.calls.length = 0;
+
+  await ctx.start();
+  const c = await ctx.runToEnd();
+  assert.deepEqual([c.status, c.updated, c.saved, c.skipped, c.queued], ['done', 5, 0, 0, 0]);
+  assert.equal(ctx.grok.sessionCalls(), 0, 'the saved grok-response.json is used');
+  assert.equal(ctx.grok.calls.filter((u) => u.includes('assets.grok.com')).length, 0, 'files on disk are kept');
+  for (const s of ctx.sessions()) {
+    assert.equal(s.savedWith.parser, 2);
+    assert.equal(s.items[0].generation, 'image-to-video', 'what the newer parser reads is filled in');
+    assert.equal(s.items[0].status, 'saved');
+  }
+  assert.match(describeCrawl(c).text, /5 brought up to date from saved data/);
+
+  ctx.grok.calls.length = 0; // and once up to date, the next run skips them
+  await ctx.start();
+  const again = await ctx.runToEnd();
+  assert.deepEqual([again.updated, again.skipped], [0, 5]);
+});
+
+test('re-reading from disk does not wait between sessions as if it were asking Grok', async () => {
+  const ctx = setup(2);
+  await ctx.start();
+  await ctx.runToEnd();
+  ageSavedSessions(ctx);
+  await ctx.start();
+  await ctx.tick(); // the list page
+  assert.equal(await ctx.tick(), DISK_STEP_MS);
+  assert.equal((await listJobs(ctx.storage))[0].fromDisk, true);
+});
+
+test('a session saved by an older parser without its grok-response.json is read from Grok again', async () => {
+  const ctx = setup(3);
+  await ctx.start();
+  await ctx.runToEnd();
+  ageSavedSessions(ctx, { dropRaw: true });
+  ctx.grok.calls.length = 0;
+  await ctx.start();
+  const c = await ctx.runToEnd();
+  assert.deepEqual([c.updated, c.saved, ctx.grok.sessionCalls()], [0, 3, 3]);
+  assert.ok(ctx.sessions().every((s) => s.savedWith.parser === 2));
+});
+
+test('a session Grok changed since is read from Grok, even when its saved copy is also outdated', async () => {
+  const ctx = setup(2);
+  await ctx.start();
+  await ctx.runToEnd();
+  ageSavedSessions(ctx);
+  ctx.grok.modify.set(cid(1), '2026-12-01T00:00:00.000Z');
+  ctx.grok.calls.length = 0;
+  await ctx.start();
+  const c = await ctx.runToEnd();
+  assert.deepEqual([c.updated, c.saved, ctx.grok.sessionCalls()], [1, 1, 1]);
 });

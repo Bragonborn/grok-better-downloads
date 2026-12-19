@@ -4,7 +4,7 @@ import { fetchConversationPage, fetchSession, NotLoggedInError, GrokHttpError } 
 import { parseSession, GrokFormatError } from './parse.js';
 import { listJobs, enqueueJob, removeJob, updateJob, ACTIVE_STATUSES } from './jobs.js';
 import { sessionSuffix } from './naming.js';
-import { SCHEMA_VERSION } from './format.js';
+import { SCHEMA_VERSION, PARSER_VERSION } from './format.js';
 import { readText } from './archive-fs.js';
 import { NoGrokTabError } from './tab-fetch.js';
 
@@ -51,7 +51,7 @@ export function startCrawl(storage, { recheck = false } = {}, now = Date.now()) 
       exhausted: false, // true once the last list page has been read
       buffer: [], // sessions from the current page that still need a decision
       pages: 0, emptyPages: 0, restarts: 0,
-      queued: 0, saved: 0, withErrors: 0, skipped: 0, unreadable: 0,
+      queued: 0, saved: 0, withErrors: 0, skipped: 0, updated: 0, unreadable: 0,
       unreadableList: [], // { conversationId, reason } for sessions that were passed over
       sessionFailures: { id: '', count: 0 }, // refusals of the session at the front of the buffer
       unreadableRun: 0, errorRun: 0, backoffs: 0, resumeAt: 0,
@@ -98,7 +98,14 @@ export function isSessionCurrent(session, conv) {
   return (session.modifyTime || '') === (conv.modifyTime || '');
 }
 
+// Saved by an older parse.js that did not read everything Grok sent: read it again from grok-response.json.
+export const parsedWithOlderParser = (session) => ((session.savedWith && session.savedWith.parser) || 1) < PARSER_VERSION;
+
+export const DISK_STEP_MS = 300; // between sessions re-read from disk: no request to Grok, so no need for the gap
+
 // Returns isArchived(conv) for one archive folder. The folder list is read once, on first use.
+// Answers true (saved and current), false (read it from Grok), or { rawText, fetchedAt, sourceUrl } when the
+// saved copy is current but was read by an older parse.js: then it is read again from disk.
 export function makeArchiveLookup(root) {
   let folders = null;
   return async function isArchived(conv) {
@@ -111,11 +118,16 @@ export function makeArchiveLookup(root) {
     }
     for (const dir of [folders.get(conv.conversationId), folders.get(sessionSuffix(conv.conversationId))]) {
       if (!dir) continue;
+      let session;
       try {
-        if (isSessionCurrent(JSON.parse((await readText(dir, 'session.json')) || 'null'), conv)) return true;
+        session = JSON.parse((await readText(dir, 'session.json')) || 'null');
       } catch {
-        // unreadable session.json: treat as not archived
+        continue; // unreadable session.json: treat as not archived
       }
+      if (!isSessionCurrent(session, conv)) continue;
+      if (!parsedWithOlderParser(session)) return true;
+      const rawText = await readText(dir, 'grok-response.json');
+      if (rawText) return { rawText, fetchedAt: session.sourceFetchedAt || null, sourceUrl: session.sourceUrl || '' };
     }
     return false;
   };
@@ -144,12 +156,14 @@ export async function crawlTick({
   const jobs = await listJobs(storage);
   const ended = jobs.filter((j) => j.source === 'crawl').sort((a, b) => a.updatedAt - b.updatedAt);
   let { saved, withErrors, errorRun } = c;
+  let updated = c.updated || 0;
   for (const j of ended) {
-    if (j.status === 'saved') { await removeJob(storage, j.conversationId); saved++; errorRun = 0; }
+    if (j.status === 'saved' && j.fromDisk) { await removeJob(storage, j.conversationId); updated++; }
+    else if (j.status === 'saved') { await removeJob(storage, j.conversationId); saved++; errorRun = 0; }
     if (j.status === 'saved-with-errors') { await removeJob(storage, j.conversationId); withErrors++; errorRun++; }
     if (j.status === 'failed' && !j.crawlCounted) { await updateJob(storage, j.conversationId, { crawlCounted: true }, now()); errorRun++; }
   }
-  if (saved !== c.saved || withErrors !== c.withErrors || errorRun !== c.errorRun) await save({ saved, withErrors, errorRun });
+  if (saved !== c.saved || withErrors !== c.withErrors || errorRun !== c.errorRun || updated !== (c.updated || 0)) await save({ saved, withErrors, errorRun, updated });
 
   const active = jobs.filter((j) => ACTIVE_STATUSES.has(j.status));
   if (c.status !== 'running') {
@@ -169,7 +183,7 @@ export async function crawlTick({
     return IDLE_MS;
   }
   if (c.resumeAt > now()) return Math.min(c.resumeAt - now(), IDLE_MS);
-  if (active.length >= MAX_AHEAD) return IDLE_MS; // the downloader sets the pace
+  if (active.length >= MAX_AHEAD) return active.every((j) => j.fromDisk) ? DISK_STEP_MS : IDLE_MS; // the downloader sets the pace
 
   const passOver = (conv, reason) => {
     handled.add(conv.conversationId);
@@ -205,11 +219,14 @@ export async function crawlTick({
     const activeIds = new Set(active.map((j) => j.conversationId));
     let skipped = 0;
     let i = 0;
+    let onDisk = null; // saved and current, but to be read again by the newer parse.js
     try {
       for (; i < c.buffer.length; i++) {
         const id = c.buffer[i].conversationId;
         if (activeIds.has(id) || handled.has(id)) continue;
-        if (!c.recheck && (await isArchived(c.buffer[i]))) { skipped++; handled.add(id); continue; }
+        const state = c.recheck ? false : await isArchived(c.buffer[i]);
+        if (state === true) { skipped++; handled.add(id); continue; }
+        if (state) onDisk = state;
         break;
       }
     } catch (e) { // the archive folder, not Grok
@@ -220,6 +237,24 @@ export async function crawlTick({
     if (c.buffer.length === 0) return 0;
 
     conv = c.buffer[0];
+    if (onDisk) {
+      let parsedAgain = null;
+      try {
+        parsedAgain = parseSession(JSON.parse(onDisk.rawText), conv.conversationId, onDisk.sourceUrl);
+      } catch {
+        parsedAgain = null; // the saved copy cannot be read by this parse.js: read it from Grok below
+      }
+      if (parsedAgain) {
+        await enqueueJob(storage, {
+          conversationId: parsedAgain.conversationId, rawText: onDisk.rawText, sourceUrl: onDisk.sourceUrl || linkFor(parsedAgain),
+          fetchedAt: onDisk.fetchedAt, source: 'crawl', fromDisk: true,
+          info: { title: conv.title || '', starred: conv.starred ?? null, createTime: conv.createTime || '', modifyTime: conv.modifyTime || '' },
+        }, now());
+        handled.add(conv.conversationId);
+        await save({ buffer: c.buffer.slice(1), indexStale: true, message: '' });
+        return DISK_STEP_MS;
+      }
+    }
     const { payload, rawText } = await fetchSession(conv.conversationId, fetchImpl);
     let parsed = null;
     let problem = '';

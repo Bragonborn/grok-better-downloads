@@ -22,6 +22,7 @@ export function describeCrawl(crawl, failed = 0) {
   if (!crawl) return { text: '', tone: 'idle', canStart: true, canStop: false, canResume: false };
   const { status, pages, queued, saved, withErrors = 0, skipped, unreadable, exhausted, message, indexStale, indexMessage } = crawl;
   const counts = [`${saved} saved`, `${skipped} already up to date`];
+  if (crawl.updated) counts.push(`${crawl.updated} brought up to date from saved data`);
   const inProgress = queued - saved - withErrors - failed;
   if (inProgress > 0) counts.push(`${inProgress} in progress`);
   if (withErrors) counts.push(`${withErrors} with missing files (use "Retry failed files in archive")`);

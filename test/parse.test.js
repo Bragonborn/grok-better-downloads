@@ -206,3 +206,89 @@ test('only upscales count as extra versions: other "..._video_key" entries are n
   const s = parseSession(upscaledPayload({ auxKeys: aux, hdKey: '', hd1080Key: '' }), CID, '');
   assert.deepEqual(s.items.map((i) => [i.variant, i.ext]), [['', 'mp4'], ['2160_hd', 'webm'], ['hd', 'mp4']]);
 });
+
+// ---- the request kinds beyond picture, edit and picture-to-video (seen in a real account, ids made up) ----
+
+const A = (n) => `a${n}aaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa`;
+function oneRequest(mediaGenInput, { message = '', mimeType = 'video/mp4', out = A(9) } = {}) {
+  return {
+    responses: [
+      { responseId: 'h', sender: 'human', createTime: '2026-11-01T00:00:00.000Z', message, mediaGenInput },
+      { responseId: 'r', parentResponseId: 'h', sender: 'assistant', createTime: '2026-11-01T00:00:05.000Z',
+        fileAttachmentAssetMetadata: [{ assetId: out, mimeType, key: `users/u/generated/${out}/generated_video.mp4`, sizeBytes: 10, createTime: '2026-11-01T00:00:05.000Z' }] },
+    ],
+  };
+}
+const only = (payload) => parseSession(payload, CID, '').items.find((i) => i.assetId === A(9));
+
+test('reference-to-video keeps its prompt, settings, every input and its keyframes', () => {
+  const v = only(oneRequest({ referenceToVideo: {
+    prompt: `The video begins from the frame defined by @${A(1)}`, inputAssets: [A(1), A(2)], mediaReferences: [A(3)],
+    audioAssets: [A(4)], keyframes: [{ asset: A(5), timestampS: 7.25 }, { asset: A(1), timestampS: 0 }],
+    duration: 15, resolutionName: '720p', modelName: 'imagine-video-gen', skipAudio: false,
+  } }));
+  assert.equal(v.generation, 'reference-to-video');
+  assert.equal(v.prompt, `The video begins from the frame defined by @${A(1)}`);
+  assert.deepEqual(v.settings, { duration: 15, resolutionName: '720p', modelName: 'imagine-video-gen', skipAudio: false });
+  assert.equal(v.model, 'imagine-video-gen');
+  assert.equal(v.durationSeconds, 15);
+  assert.deepEqual(v.sourceAssetIds, [A(1), A(2), A(5)], 'inputs, then keyframe pictures, each once');
+  assert.deepEqual(v.toolData.mediaReferences, [A(3)]);
+  assert.deepEqual(v.toolData.audioAssetIds, [A(4)]);
+  assert.deepEqual(v.toolData.keyframes, [{ assetId: A(5), timestampS: 7.25 }, { assetId: A(1), timestampS: 0 }]);
+});
+
+test('video extension points at the video it continues and keeps where it started', () => {
+  const v = only(oneRequest({ videoExtension: { prompt: 'Extend this video', inputAssets: [A(1)], duration: 10, videoExtensionStartTime: 15, modelName: 'imagine-video-gen' } }));
+  assert.equal(v.generation, 'video-extension');
+  assert.equal(v.prompt, 'Extend this video');
+  assert.deepEqual(v.sourceAssetIds, [A(1)]);
+  assert.equal(v.settings.videoExtensionStartTime, 15);
+});
+
+test('template keeps which effect it was and the picture it was applied to', () => {
+  const inputs = JSON.stringify([{ name: 'photo', image_url: `https://assets.grok.com/users/u1/${A(1)}/content` }, { name: 'odd', image_url: 'https://example.com/x.png' }]);
+  const v = only(oneRequest({ template: { templateId: A(7), templateVersion: 1, inputs, outputName: 'result' } }));
+  assert.equal(v.generation, 'template');
+  assert.deepEqual(v.settings, { templateId: A(7), templateVersion: 1, outputName: 'result' }, 'the inputs text is not a setting');
+  assert.deepEqual(v.sourceAssetIds, [A(1)]);
+  assert.deepEqual(v.toolData.templateInputs, [
+    { name: 'photo', assetId: A(1), url: `https://assets.grok.com/users/u1/${A(1)}/content` },
+    { name: 'odd', assetId: '', url: 'https://example.com/x.png' },
+  ]);
+});
+
+test('a template whose inputs text cannot be read still saves the result', () => {
+  const v = only(oneRequest({ template: { templateId: A(7), inputs: '{not json' } }));
+  assert.equal(v.generation, 'template');
+  assert.deepEqual(v.sourceAssetIds, []);
+  assert.equal(v.toolData.templateInputs, undefined);
+});
+
+test('text-to-video keeps its settings; the button text stays the request message, not the prompt', () => {
+  const v = only(oneRequest({ textToVideo: { prompt: '', aspectRatio: '2:3', duration: 10, resolutionName: '480p', modelName: 'imagine-video-gen' } }, { message: 'Generate a video' }));
+  assert.equal(v.generation, 'text-to-video');
+  assert.equal(v.prompt, '');
+  assert.equal(v.requestMessage, 'Generate a video');
+  assert.deepEqual(v.settings, { aspectRatio: '2:3', duration: 10, resolutionName: '480p', modelName: 'imagine-video-gen' });
+});
+
+test('a picture made in Grok\'s editor, with no request record, is read from its auxKeys', () => {
+  const payload = oneRequest(undefined, { mimeType: 'image/jpeg' });
+  payload.responses[1].fileAttachmentAssetMetadata[0].auxKeys = {
+    generation_type: 'sandbox_image', input_assets: JSON.stringify([A(1), A(2)]), prompt: 'make it night', model: 'overriden',
+  };
+  const v = only(payload);
+  assert.equal(v.generation, 'image-edit');
+  assert.equal(v.prompt, 'make it night');
+  assert.deepEqual(v.sourceAssetIds, [A(1), A(2)]);
+  assert.deepEqual(v.settings, { generationType: 'sandbox_image' });
+  assert.equal(v.model, '', '"overriden" is not a model name');
+});
+
+test('a request record wins over the auxKeys', () => {
+  const payload = oneRequest({ imageToVideo: { prompt: 'from the request', inputAssets: [A(3)] } });
+  payload.responses[1].fileAttachmentAssetMetadata[0].auxKeys = { generation_type: 'sandbox_image', input_assets: JSON.stringify([A(1)]), prompt: 'from aux' };
+  const v = only(payload);
+  assert.deepEqual([v.generation, v.prompt, v.sourceAssetIds], ['image-to-video', 'from the request', [A(3)]]);
+});

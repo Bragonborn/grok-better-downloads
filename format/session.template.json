@@ -12,7 +12,7 @@
   "lastSavedAt": "2026-02-01T09:00:00.000Z",
   "sourceFetchedAt": "2026-02-01T08:59:58.000Z",
   "sourceUrl": "https://example.com/session/1a2b3c4d",
-  "savedWith": { "name": "example-saver", "version": "1.0.0" },
+  "savedWith": { "name": "example-saver", "version": "1.0.0", "parser": 1 },
   "items": [
     {
       "assetId": "the tool's own id for this picture or video",

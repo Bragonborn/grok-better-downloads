@@ -37,6 +37,13 @@ Present only when Grok had a value.
 | `moderated` | Whether Grok blocked the item. |
 | `rootUserUploaded` | Whether the chain started from a picture the user uploaded. |
 | `sourceUrls` | Addresses of the source pictures, for sources that are not in the session. |
-| `mediaReferences` | Ids of extra reference media used for a picture edit. |
+| `mediaReferences` | Ids of extra reference media used for a picture edit or a reference-to-video. |
+| `keyframes` | For a reference-to-video: `{ assetId, timestampS }`, the picture the video must show at that second. Their ids are also in `sourceAssetIds`. |
+| `audioAssetIds` | For a reference-to-video: ids of sounds it was given. |
+| `templateInputs` | For a template: `{ name, assetId, url }` per picture the effect was applied to. The ids are also in `sourceAssetIds`. |
+
+Pictures made in Grok's editor come with no request record. For those the prompt, the source pictures and
+the kind are read from the result's `auxKeys` (`prompt`, `input_assets`, `generation_type`), and Grok's own
+word for the kind is kept as the setting `generationType` (for example `sandbox_image`).
 
 Everything else Grok sent is in `grok-response.json`.

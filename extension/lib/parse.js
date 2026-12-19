@@ -11,11 +11,17 @@ export class GrokFormatError extends Error {
 
 const ASSET_BASE = 'https://assets.grok.com/';
 
+// The request kinds Grok records in mediaGenInput, and the format's name for each (format/README.md).
 const GENERATION_BY_INPUT = {
   textToImage: 'text-to-image',
   imageToImage: 'image-edit',
   imageToVideo: 'image-to-video',
+  textToVideo: 'text-to-video',
+  referenceToVideo: 'reference-to-video', // a video guided by several pictures, keyframes and sounds
+  videoExtension: 'video-extension', // a video continued from another one
+  template: 'template', // one of Grok's ready-made effects applied to a picture
 };
+const NOT_SETTINGS = new Set(['prompt', 'inputs']); // template "inputs" is a JSON text of pictures, not a setting
 
 const EXT_BY_MIME = {
   'image/jpeg': 'jpg',
@@ -42,15 +48,60 @@ function describeInput(mediaGenInput) {
   // Every plain generation setting Grok recorded (aspectRatio, duration, resolutionName, mode, modelName, …).
   const settings = {};
   for (const [k, v] of Object.entries(input)) {
-    if (k !== 'prompt' && isScalar(v) && v !== '') settings[k] = v;
+    if (!NOT_SETTINGS.has(k) && isScalar(v) && v !== '') settings[k] = v;
   }
+  const keyframes = (Array.isArray(input.keyframes) ? input.keyframes : [])
+    .filter((f) => f && typeof f.asset === 'string')
+    .map((f) => ({ assetId: f.asset, timestampS: num(f.timestampS) ?? 0 }));
+  const templateInputs = parseTemplateInputs(input.inputs);
   return {
     generation: GENERATION_BY_INPUT[kindKey],
     prompt: typeof input.prompt === 'string' ? input.prompt : '',
     settings,
-    sourceAssetIds: ids(input.inputAssets),
+    // Everything the result was made from, in the order Grok lists it, each once.
+    sourceAssetIds: [...new Set([...ids(input.inputAssets), ...keyframes.map((f) => f.assetId), ...templateInputs.map((t) => t.assetId).filter(Boolean)])],
     mediaReferences: ids(input.mediaReferences),
+    keyframes,
+    audioAssetIds: ids(input.audioAssets),
+    templateInputs,
   };
+}
+
+// Some results carry no request record at all, only a few auxKeys (pictures made in Grok's editor:
+// generation_type "sandbox_image", input_assets as a JSON text, the prompt). Used only when nothing better is there.
+const GENERATION_BY_AUX = {
+  sandbox_image: 'image-edit',
+  image_to_image: 'image-edit',
+  image_to_video: 'image-to-video',
+  text_to_image: 'text-to-image',
+  text_to_video: 'text-to-video',
+};
+function describeAux(aux) {
+  if (!aux || typeof aux.generation_type !== 'string' || !GENERATION_BY_AUX[aux.generation_type]) return null;
+  return {
+    generation: GENERATION_BY_AUX[aux.generation_type],
+    prompt: typeof aux.prompt === 'string' ? aux.prompt : '',
+    settings: { generationType: aux.generation_type }, // Grok's own word for it
+    sourceAssetIds: parseJsonList(aux.input_assets),
+    mediaReferences: [], keyframes: [], audioAssetIds: [], templateInputs: [],
+  };
+}
+
+// Template inputs: [{"name":"photo","image_url":"https://assets.grok.com/users/<user>/<assetId>/content"}].
+const ASSET_ID_IN_URL = /\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/content(?:[?#]|$)/i;
+function parseTemplateInputs(text) {
+  let list;
+  try {
+    list = typeof text === 'string' ? JSON.parse(text) : text;
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(list)) return [];
+  return list.filter((x) => x && typeof x === 'object').map((x) => {
+    const url = typeof x.image_url === 'string' ? x.image_url : '';
+    const m = url.match(ASSET_ID_IN_URL);
+    return { name: typeof x.name === 'string' ? x.name : '', assetId: m ? m[1] : '', url };
+  });
 }
 
 function parseJsonList(text) {
@@ -83,6 +134,9 @@ function toolDataOf(meta, aux, info) {
   put('rootUserUploaded', flag(aux.image_edit_is_root_user_uploaded));
   put('sourceUrls', parseJsonList(aux.image_references));
   put('mediaReferences', info ? info.mediaReferences : []);
+  put('keyframes', info ? info.keyframes : []);
+  put('audioAssetIds', info ? info.audioAssetIds : []);
+  put('templateInputs', info ? info.templateInputs : []);
   return out;
 }
 
@@ -146,7 +200,7 @@ function itemFromAsset(meta, fallbackInput, requestMessage, fallbackTime, defaul
   }
   const kind = kindOf(meta.mimeType);
   if (!kind) return null;
-  const info = describeInput(meta.mediaGenInput) || describeInput(fallbackInput);
+  const info = describeInput(meta.mediaGenInput) || describeInput(fallbackInput) || describeAux(meta.auxKeys);
   const aux = meta.auxKeys || {};
   const settings = info ? info.settings : {};
   const size = Number(meta.sizeBytes);
